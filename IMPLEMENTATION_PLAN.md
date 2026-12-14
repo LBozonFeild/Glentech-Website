@@ -289,8 +289,9 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 - [x] Grade Tracker shows current weighted grades and a target-grade estimate based on remaining course weight.
 - [x] Student and read-only mentor demo views, seven-day focus charts, large-text/high-contrast controls, Focus Mode, adaptive practice, and Hard Mode are implemented.
 - [x] Coaching schedules are retained and task overlaps remain warnings, not blockers.
-- [ ] Complete a browser walkthrough at desktop and mobile widths; automated browser tooling is not available in the current environment.
-- [ ] Confirm the full demo flow against a clean local database and refresh/restart once more.
+- [x] Add nine jsdom-based React user-journey tests for role/accessibility settings, subject/task/coaching workflows, study recommendations, grade tracking, notes/quizzes, Focus Mode, and Hard Mode.
+- [ ] Complete a visual browser walkthrough at desktop and mobile widths; a full browser engine is not installed in this environment.
+- [ ] Confirm the entire demo flow against a clean local database in a real browser and refresh/restart once more.
 - [x] AI limitations and the non-predictive grade-estimate wording are visible in the UI.
 
 # Integration plan
