@@ -1,6 +1,12 @@
 # Four-Day Work Split — Two People
 
-This plan divides the work between **Person A (Backend)** and **Person B (Frontend)** for four working days. Both can use AI coding tools, but should review and test generated code and keep the final implementation explainable. The repository currently has no application source code, so Day 1 includes project setup. Assume fictional sample data only—no real student names, passwords, or photos.
+This plan divides the work between **Person A (Backend)** and **Person B (Frontend)** for four working days. The first MVP scaffold is now in the repository; use Day 1 to run it, agree on the API contract, and verify the baseline before splitting follow-up work. Both can use AI coding tools, but should review and test generated code and keep the final implementation explainable. Assume fictional sample data only—no real student names, passwords, or photos.
+
+## Current baseline and selected target
+
+StudySpace now has a responsive React/TypeScript/Vite frontend, an Express API, local SQLite persistence, subjects/tasks/notes, checked quizzes, progress charts, an explainable study helper, weekly coaching schedules, and non-blocking task-overlap warnings. The Level 2 Grade Tracker stores weighted assessment scores, displays current weighted grades, and estimates the average needed on the remaining course weight for a chosen target.
+
+The user selected **all Level 3 stretch ideas**: student and read-only teacher/parent demo views; weekly study-habit charts; large-text and high-contrast controls; coordinated study-plan and adaptive-practice helpers; Focus Mode study-time tracking; and Hard Mode timed quizzes. Keep all records fictional and local-hosted. The remaining work is verification, usability/accessibility fixes, and accurate documentation—not reducing the agreed scope.
 
 ## Ownership and collaboration rules
 
@@ -16,18 +22,18 @@ This plan divides the work between **Person A (Backend)** and **Person B (Fronte
 ### Day 1 — Agree on the contract and get both apps running
 
 **Person A — Backend**
-- Scaffold the Node/TypeScript/Express server and SQLite connection.
-- Write down the first-pass data shapes for subjects, tasks, notes, quiz attempts, and progress.
-- Implement `GET /api/health` and a seed/reset script with fictional demo records.
+- Run the existing Express API and inspect the SQLite schema, seed data, validators, and tests.
+- Confirm the request/response contract for subjects, tasks, notes, quiz attempts, progress, and study-plan suggestions.
+- Fix any setup gaps and keep the demo seed/reset behavior repeatable.
 
 **Person B — Frontend**
-- Scaffold the React/TypeScript/Vite app.
-- Create the navigation and page shells for Subjects, Work, and Learn; add a simple responsive design foundation.
-- Create a typed API client using relative `/api` paths. Use a temporary mock adapter only if needed.
+- Run the existing React/TypeScript/Vite app and verify its responsive navigation and main screens.
+- Confirm the typed API client uses relative `/api` paths and the Vite proxy reaches the backend.
+- Identify the smallest UI gaps from a new student's perspective; avoid restyling unrelated parts.
 
 **Together**
-- Agree the demo user, example subjects/tasks, and request/response contract for the endpoints listed below.
-- End-of-day check: both apps start locally; frontend can reach the backend health endpoint; no real personal data or secrets are committed.
+- Agree the fictional demo scenario and acceptance checks for the four-day work.
+- End-of-day check: `npm test` and `npm run build` pass; both servers start locally; no real personal data or secrets are committed.
 
 ### Day 2 — Build the core student workflow
 
@@ -69,35 +75,35 @@ This plan divides the work between **Person A (Backend)** and **Person B (Fronte
 **Person B — Frontend**
 - Fix mobile layout, keyboard/focus behavior, readable contrast, form validation, and empty/error states.
 - Add short onboarding/help text so a new user understands the app in under a minute.
-- Polish the complete demo flow; add grade-tracker UI only if core requirements are already solid.
+- Verify the Grade Tracker, accessibility settings, role switch, Focus Mode, adaptive practice, and Hard Mode after the core flow is stable.
 
 **Together**
-- Run the app from a clean seeded state and rehearse: add/select a subject → create a task → ask what to study with a time limit → use the learning activity → save a result/complete the task → show progress.
-- Confirm the AI responds to actual input, data stays after refresh, sample data is fictional, and the team can explain how the recommendation works.
+- Run the app from a clean seeded state and rehearse: add/select a subject → create a task → ask what to study with a time limit → use adaptive or Hard Mode practice → log Focus time → review grades and weekly progress.
+- Confirm both AI helpers respond to actual input, data stays after refresh, coaching overlaps remain warnings rather than blockers, sample data is fictional, and the team can explain the grade estimate and recommendation rules.
 
 ## Four-day scope guardrails
 
-**Must finish:** three working screens for Subjects, Work, and Learn; task/subject data; one input-sensitive AI helper; clear instructions; safe sample data; and a complete demo flow.
+**Must finish:** the Level 1 student workflow, persistence, reviewed learning material, the explainable study helper, clear instructions, and safe fictional sample data.
 
-**Target if the core is on schedule:** persistence, a progress view, and basic personalization. These strengthen Level 2.
+**Required Level 2 coverage:** weighted Grade Tracker with current grades and a clearly labelled target-grade what-if estimate; backend-backed progress; accessibility checks.
 
-**Only if ahead:** grade tracker/projection, focus timer, calendar/board view, PWA/offline mode, themes, advanced charts, or multiple AI features.
+**Selected Level 3 stretch coverage:** multiple views/roles (read-only mentor demo), weekly habit charts, large-text/high-contrast settings, coordinated rule-based helpers, Focus Mode, and Hard Mode quizzes. These are part of the agreed target, not deferred ideas.
 
-**Defer:** authentication, real student data, teacher/parent accounts, chat rooms, shared documents, live video integrations, and unnecessary external AI/API dependencies.
+**Defer:** authentication, real student data, real teacher/parent accounts, chat rooms, shared documents, live video integrations, public deployment, and unnecessary external AI/API dependencies.
 
 ---
 
 # Implementation Plan — Backend & Frontend
 
-This is a greenfield plan: the repository currently contains the hackathon guide and planning documents, but no application source code. It assumes a single-student demo using fictional sample data, with no login or real personal information. Build Level 1 first, then add Level 2 features if time permits.
+This plan assumes a local, single-student demo with fictional sample data and no login or real personal information. Level 1 and Level 2 are implemented, and the current target is completion through Level 3, including every stretch idea selected by the user.
 
 ## Recommended MVP architecture
 
 | Area | Recommendation | Why |
 |---|---|---|
 | Frontend | React + TypeScript + Vite | Fast iteration for a small multi-screen web app; typed API contracts. |
-| Backend | Node.js LTS + Express + TypeScript | A small REST API for persistence and the dynamic study helper. |
-| Database | SQLite | Simple persistent storage without operating a separate database service. |
+| Backend | Node.js 22.5+ + Express (ES modules) | A small REST API for persistence and the dynamic study helper. |
+| Database | SQLite via Node's built-in `node:sqlite` | Persistent storage without a native npm addon; the built-in API is experimental in this Node release. |
 | API boundary | Relative `/api` routes | Lets the browser use same-origin requests and avoids hardcoded `localhost` URLs. |
 | AI feature | Explainable, input-sensitive study recommendation rules for the first version | The guide allows a simple rules-based AI if it responds to actual student input and the team can explain its decisions. An LLM can be added behind the same service interface later. |
 
@@ -111,7 +117,7 @@ Provide reliable storage for subjects, tasks, notes, quiz attempts, and progress
 
 ## B1. Bootstrap and boundaries
 
-1. Create the Node/TypeScript server, Express app, SQLite connection, and migration/seed setup.
+1. Maintain the Node/Express server, built-in SQLite connection, and seed/reset setup; keep the API contract aligned with `server/app.js`.
 2. Use a single demo profile with fictional values; do not implement registration, passwords, or real-user accounts for this hackathon MVP.
 3. Put configuration in environment variables. Keep any future AI-provider key on the server, never in browser code.
 4. Add a health endpoint (`GET /api/health`) and consistent JSON error responses.
@@ -128,7 +134,7 @@ Start with the minimum records needed for the full demo:
 - **Note:** `id`, `subjectId`, `title`, `body`, optional tags/favorite state, `updatedAt`.
 - **QuizAttempt:** `id`, `subjectId`, optional topic, `score`, `totalQuestions`, optional missed topics, `createdAt`.
 - **FocusSession:** `id`, optional `subjectId`/`taskId`, `minutesStudied`, `startedAt`, `endedAt`.
-- **GradeItem (Level 2):** `id`, `subjectId`, `name`, `score`, `weight`, optional assessment date.
+- **GradeItem (Level 2):** `id`, `subjectId`, `title`, `score` (percent), `weight` (percent of course grade), optional assessment date.
 
 Use stable IDs and ISO-formatted timestamps. Enforce that linked records refer to an existing subject. Persist tasks and scores so they remain after refresh. Start with a migration and a small seed script rather than depending on in-memory sample arrays.
 
@@ -141,7 +147,8 @@ Implement and test the core endpoints in this order:
 3. `GET/POST /api/notes` and `PATCH/DELETE /api/notes/:id`.
 4. `POST /api/quiz-attempts` and `GET /api/quiz-attempts?subjectId=...`.
 5. `GET /api/progress` to calculate task completion, quiz results, and focus totals from persisted records.
-6. Level 2: `GET/POST/PATCH/DELETE /api/grades` and a grade/target-score calculation endpoint if the UI needs it.
+6. Level 2: `GET/POST/PATCH/DELETE /api/grades` plus `GET /api/grade-summary?targetGrade=...` for weighted current-grade and remaining-work estimates.
+7. Level 3: `GET/POST/DELETE /api/coaching-sessions`, `GET/POST /api/focus-sessions`, and `POST /api/assistant/practice-focus`; persist focus and keep schedule conflicts non-blocking.
 
 Validate required text, dates, priorities, scores, weights, and time values at the API boundary. Return clear `400` validation errors, `404` for missing records, and safe generic `500` errors without exposing internals.
 
@@ -166,7 +173,7 @@ The backend should load the student's current open tasks and recent quiz results
 
 Do **not** return the same canned recommendation regardless of input. Add unit tests showing that changing available minutes, task due dates, priority, or recent quiz scores can change the result. Keep the ranking logic in one documented service so every team member can explain it.
 
-**Optional later AI work:** add quiz generation from a student-entered note/topic behind an `AiProvider` interface. If using an external model, send only the minimum necessary input, handle provider failures, keep secrets server-side, and label generated study content for review. The MVP does not need a live provider if the dynamic rule-based helper is implemented honestly and meets the guide's criteria.
+**Coordinated second helper (Level 3):** `POST /api/assistant/practice-focus` uses the student's typed topic or most recent missed quiz topic to choose from a fixed, team-checked question bank. The helper explains its choice; it does not invent quiz answers. Saving the quiz updates progress and gives the study-plan helper new performance data. Keep both features transparent and rule-based; a live external model is not required.
 
 ## B5. Safety, privacy, and backend quality
 
@@ -175,16 +182,18 @@ Do **not** return the same canned recommendation regardless of input. Add unit t
 - Limit request body size and validate input before storing or passing it to an AI service.
 - Do not return generated study content as guaranteed fact; the frontend must show the AI disclaimer.
 - Keep the database local/simple for the demo; no unnecessary authentication or multi-user access system.
-- Test CRUD operations, validation, database persistence across restart, progress calculations, and AI ranking behavior.
+- The teacher/parent view is a read-only local demo role, not an authenticated account or security boundary.
+- Test CRUD operations, validation, database persistence across restart, progress calculations, grade math, and both rule-based helpers.
 
 ## Backend completion checklist
 
-- [ ] Subjects, tasks, notes, and quiz attempts persist after server restart.
-- [ ] A seeded demo can be reset to a known state.
-- [ ] Progress is calculated from stored data, not a hardcoded chart.
-- [ ] Study-plan results respond to actual tasks, quiz results, and selected time.
-- [ ] Invalid and missing-record requests produce understandable errors.
-- [ ] No API keys or real personal information are exposed to the browser.
+- [x] Subjects, tasks, notes, quiz attempts, grades, and focus sessions persist in local SQLite.
+- [x] A seeded fictional demo can be reset to a known state; grade examples migrate once for an existing demo database.
+- [x] Progress and seven-day focus totals are calculated from saved records.
+- [x] Study-plan and practice-focus results respond to actual tasks, quiz results, time, or typed topics.
+- [x] Grade endpoints validate scores/weights and calculate current grades plus remaining-weight estimates.
+- [x] Invalid and missing-record requests use understandable client errors; API failures do not expose internals.
+- [x] No API keys or real personal information are exposed to the browser.
 
 # Plan 2 — Frontend
 
@@ -236,15 +245,16 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 
 - Show completed vs. open tasks, quiz results, and focus minutes from the API.
 - Add per-subject progress and a simple, readable 7- or 14-day view if there is enough data.
-- Let the student enter assessment scores and weights.
-- Show current grade and an optional “what score would I need?” estimate, clearly labelled as a projection based on entered values.
+- Let the student enter assessment scores, course-weight percentages, and optional assessment dates.
+- Show the weighted current grade and an estimate of the average required on remaining course weight to reach a chosen target. Explain the calculation and label it as a what-if, not a prediction.
+- Keep per-subject entered weights at or below 100% and validate score/weight inputs on the API.
 
 ### Personalization and persistence
 
 - Support student-entered subjects, dates, priorities, and study goals.
 - Confirm that data is still present after refreshing the page.
-- Optional settings: light/dark theme, accent color, text-size/high-contrast choice, and reminder toggles.
-- Use browser storage only for lightweight preferences or temporary UI state; the backend remains the source of truth for saved tasks and scores.
+- Persist large-text/high-contrast preferences and an active focus timer in this browser; keep saved school work in SQLite.
+- Use browser storage only for lightweight preferences or temporary UI state; the backend remains the source of truth for saved tasks, assessments, and scores.
 
 ## F4. AI interaction details
 
@@ -259,18 +269,30 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 - Use semantic headings, labels, buttons, and form controls; support keyboard navigation and visible focus.
 - Maintain readable contrast and do not rely on color alone for status or priority.
 - Test narrow mobile widths as well as desktop; keep primary navigation and task actions easy to reach.
-- Add large-text/high-contrast options if time permits, as stretch accessibility features.
+- Provide the selected large-text and high-contrast controls; persist those display preferences locally.
 - Test important flows: add subject → add task → request recommendation → study/quiz → save score → see progress.
 - Verify loading, empty, validation, network-error, and success states.
 
+## F6. Level 3 stretch features selected by the user
+
+- **Multiple views/roles:** keep the student workflow editable; add a clearly labelled, read-only teacher/parent demo view. It is a view switch, not an account system or privacy boundary.
+- **Study-habit charts:** graph the last seven days of persisted focus minutes and provide a screen-reader-friendly text/table equivalent.
+- **Accessibility controls:** offer large text and high contrast; keep semantic labels, keyboard focus, and responsive layouts.
+- **Multiple coordinated AI features:** retain the explainable study-plan helper and add the rule-based practice-focus helper. Adaptive practice uses student input or the latest missed topic to select only team-checked questions; saved results feed future recommendations.
+- **Focus Mode:** time real study sessions against optional subjects/tasks; save elapsed time only on explicit finish, then update progress charts.
+- **Hard Mode:** provide a separate set of checked harder questions with a 60-second client timer; allow completed answers to be saved when time expires.
+- Preserve weekly coaching schedules and show overlap warnings without blocking task creation.
+
 ## Frontend completion checklist
 
-- [ ] Three usable Level 1 screens exist: subjects/work, learning, and home/AI helper.
-- [ ] The main demo flow works without developer tools or manual database edits.
-- [ ] The recommendation changes when the student changes relevant inputs/data.
-- [ ] Quiz results and task completion update backend-backed progress.
-- [ ] Layout works on phone and desktop; forms have clear validation.
-- [ ] AI limitations are visible and the UI never presents projections as guarantees.
+- [x] Level 1 screens exist for Today, Subjects, Work, and Learn.
+- [x] Grade Tracker shows current weighted grades and a target-grade estimate based on remaining course weight.
+- [x] Student and read-only mentor demo views, seven-day focus charts, large-text/high-contrast controls, Focus Mode, adaptive practice, and Hard Mode are implemented.
+- [x] Coaching schedules are retained and task overlaps remain warnings, not blockers.
+- [x] Add nine jsdom-based React user-journey tests for role/accessibility settings, subject/task/coaching workflows, study recommendations, grade tracking, notes/quizzes, Focus Mode, and Hard Mode.
+- [ ] Complete a visual browser walkthrough at desktop and mobile widths; a full browser engine is not installed in this environment.
+- [ ] Confirm the entire demo flow against a clean local database in a real browser and refresh/restart once more.
+- [x] AI limitations and the non-predictive grade-estimate wording are visible in the UI.
 
 # Integration plan
 
@@ -280,12 +302,12 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 4. Connect the learning activity and saved quiz attempts; then build progress from real API results.
 5. Add the study-plan endpoint and its UI together so inputs, ranking reasons, and errors stay aligned.
 6. Test the complete student demo on a clean seeded database, then refresh/restart and confirm persistence.
-7. Add optional Level 2/3 ideas only after the Level 1 path is reliable.
+7. Verify the selected Level 2 and Level 3 features together: grade math, focus persistence, weekly chart totals, read-only role behavior, adaptive question selection, and Hard Mode timeout handling.
 
 ## Scope guardrails
 
-**Build first:** subjects, work/deadlines, one learning activity, one dynamic AI helper, clear instructions, sample data, and persistence.
+**Core:** subjects, work/deadlines, notes and reviewed quizzes, the explainable study helper, clear instructions, safe sample data, and persistence.
 
-**Build next:** progress view, personalization, grade tracker, focus-time logging, and basic accessibility options.
+**Selected Level 2/3 scope:** grade tracking, progress/habit charts, accessibility controls, a read-only mentor view, a coordinated practice helper, Focus Mode, and Hard Mode. Keep the first version understandable and explainable.
 
-**Defer unless time remains:** accounts, teacher/parent roles, chat rooms, shared documents, live video integrations, advanced charts, push notifications, and multiple AI features.
+**Defer:** authentication, real student data, real teacher/parent accounts, chat rooms, shared documents, live video integrations, public deployment, push notifications, and unnecessary external AI/API dependencies.
