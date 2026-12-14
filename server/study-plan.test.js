@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { recommendStudyPlan } from './study-plan.js';
+
+const now = new Date('2026-12-14T12:00:00.000Z');
+
+function task({ id, title, subjectId = 'math', subjectName = 'Mathematics', dueInDays = 2, priority = 'medium', estimatedMinutes = 20, status = 'todo' }) {
+  const dueAt = new Date(now.getTime() + dueInDays * 24 * 60 * 60 * 1000).toISOString();
+  return { id, title, subjectId, subjectName, dueAt, priority, estimatedMinutes, status };
+}
+
+test('selects a task that fits the available study window', () => {
+  const tasks = [
+    task({ id: 'long', title: 'Review the full algebra unit', dueInDays: 1, priority: 'high', estimatedMinutes: 45 }),
+    task({ id: 'short', title: 'Practise formula cards', subjectId: 'science', subjectName: 'Science', dueInDays: 4, priority: 'medium', estimatedMinutes: 15 }),
+  ];
+
+  const shortWindow = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 15, now });
+  const longWindow = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 45, now });
+
+  assert.equal(shortWindow.task.id, 'short');
+  assert.equal(longWindow.task.id, 'long');
+  assert.match(shortWindow.rationale.join(' '), /15-minute/i);
+});
+
+test('uses recent weak quiz performance as a ranking signal and explains it', () => {
+  const tasks = [
+    task({ id: 'math-review', title: 'Review fractions', subjectId: 'math', subjectName: 'Mathematics', dueInDays: 3, estimatedMinutes: 20 }),
+    task({ id: 'science-review', title: 'Review ecosystems', subjectId: 'science', subjectName: 'Science', dueInDays: 3, estimatedMinutes: 20 }),
+  ];
+  const result = recommendStudyPlan({
+    tasks,
+    availableMinutes: 20,
+    now,
+    quizAttempts: [{ subjectId: 'math', score: 2, totalQuestions: 5, createdAt: now.toISOString() }],
+  });
+
+  assert.equal(result.task.id, 'math-review');
+  assert.match(result.rationale.join(' '), /recent quiz/i);
+});
+
+test('does not recommend completed tasks and returns an empty state when none remain', () => {
+  const result = recommendStudyPlan({
+    tasks: [task({ id: 'done', title: 'Finished task', status: 'done' })],
+    quizAttempts: [],
+    availableMinutes: 30,
+    now,
+  });
+
+  assert.equal(result.task, null);
+  assert.equal(result.kind, 'empty');
+  assert.match(result.message, /open tasks/i);
+});
+
+test('treats a date from yesterday as overdue even when less than a day has passed', () => {
+  const overdueTask = { ...task({ id: 'late', title: 'Finish yesterday\'s review' }), dueAt: '2026-12-13T23:59:00.000Z' };
+  const result = recommendStudyPlan({ tasks: [overdueTask], quizAttempts: [], availableMinutes: 20, now });
+
+  assert.match(result.rationale.join(' '), /overdue/i);
+});
+
+test('respects an explicitly selected subject', () => {
+  const tasks = [
+    task({ id: 'math', title: 'Math task', subjectId: 'math' }),
+    task({ id: 'science', title: 'Science task', subjectId: 'science', subjectName: 'Science' }),
+  ];
+  const result = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 20, subjectId: 'science', now });
+
+  assert.equal(result.task.id, 'science');
+});
