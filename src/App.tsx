@@ -342,20 +342,21 @@ function App() {
         </button>
 
         <div className="nav-label">{demoRole === 'student' ? 'STUDY MENU' : 'DEMO VIEW'}</div>
-        <nav className="nav-list">
+        <nav className={`nav-list ${demoRole === 'mentor' ? 'mentor-nav-list' : ''}`}>
           {demoRole === 'student' ? screens.map((item) => (
             <button
               className={`nav-item ${screen === item.id ? 'active' : ''}`}
               key={item.id}
               type="button"
               onClick={() => setScreen(item.id)}
+              aria-label={item.label}
               aria-current={screen === item.id ? 'page' : undefined}
             >
               <Icon name={item.icon} size={19} />
               <span>{item.label}</span>
               {item.id === 'work' && activeTasks.length > 0 && <span className="nav-count">{activeTasks.length}</span>}
             </button>
-          )) : <button className="nav-item active" type="button" onClick={() => setDemoRole('student')}><Icon name="home" size={19} /><span>Student view</span></button>}
+          )) : <button className="nav-item active" type="button" aria-label="Student view" onClick={() => setDemoRole('student')}><Icon name="home" size={19} /><span>Student view</span></button>}
         </nav>
 
         <div className="sidebar-spacer" />

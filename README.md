@@ -18,7 +18,17 @@ npm test
 npm run build
 ```
 
-`npm test` runs nine React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior. They simulate interactions but do not replace a visual browser review.
+`npm test` runs nine React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+
+## Browser visual check
+
+With `npm run dev` running, use a second terminal to run:
+
+```sh
+npm run visual:check
+```
+
+The browser check visits all six student screens and the read-only teacher/parent view at desktop, tablet, and phone widths (1440, 1024, 768, 390, 360, and 320 pixels). It checks for horizontal overflow, accessible navigation and chart data, and browser errors. Desktop full-page and phone viewport screenshots are saved in `.arena/visual-check/` and are not tracked by Git. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
 
 The API uses Node's built-in SQLite module and stores the local demo database at `data/study-space.sqlite`. Node currently marks this built-in API experimental, so an experimental-feature warning in the server terminal is expected. The database is ignored by Git. Delete that file to reset the demo data; the next server start recreates fictional sample records.
 

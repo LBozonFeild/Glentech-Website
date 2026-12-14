@@ -181,8 +181,8 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 
 .tasks-panel { padding: 19px 21px 7px; }
 .tasks-panel .section-heading { margin-bottom: 8px; }
-.task-list { display: grid; }
-.task-row { align-items: center; border-top: 1px solid #f0f1f5; display: flex; gap: 12px; min-height: 68px; padding: 10px 1px; }
+.task-list { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.task-row { align-items: center; border-top: 1px solid #f0f1f5; display: flex; gap: 12px; min-height: 68px; min-width: 0; padding: 10px 1px; }
 .task-row-compact { min-height: 56px; }
 .task-check { align-items: center; background: #fff; border: 1.5px solid #d6d8e4; border-radius: 50%; color: white; cursor: pointer; display: flex; flex: 0 0 auto; height: 20px; justify-content: center; padding: 0; width: 20px; }
 .task-check:hover { border-color: var(--purple); }
@@ -260,6 +260,7 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .filter-field { min-width: 155px; }
 .filter-field select { min-height: 34px; }
 .sr-only { clip: rect(0,0,0,0); clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+table.sr-only { left: 0; position: fixed; top: 0; }
 
 .learn-toolbar { align-items: end; display: flex; gap: 13px; margin: 0 0 15px; }
 .learn-subject-select { max-width: 280px; width: 100%; }
@@ -455,6 +456,9 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .nav-item span:nth-child(2) { display: block; font-size: 8px; font-weight: 600; }
   .nav-item.active::before { border-radius: 0 0 4px 4px; height: 3px; left: calc(50% - 11px); top: -6px; width: 22px; }
   .nav-count { display: none; }
+  .mentor-nav-list { grid-template-columns: 1fr; }
+  .mentor-nav-list .nav-item { flex-direction: row; gap: 8px; }
+  .mentor-nav-list .nav-item span:nth-child(2) { font-size: 9px; }
   .main-area { margin: 0 0 68px; padding: 22px 15px 13px; }
   .topbar { flex-wrap: wrap; margin-bottom: 21px; }
   .topbar > div:first-child { flex: 1; min-width: 0; }
@@ -465,8 +469,8 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .topbar-subtitle { font-size: 11px; }
   .topbar-badge { font-size: 0; height: 29px; justify-content: center; margin-top: 3px; padding: 0; width: 29px; }
   .welcome-row { align-items: flex-start; gap: 10px; }
-  .quick-start-strip { align-items: flex-start; flex-wrap: wrap; }
-  .quick-start-strip > .text-action { margin-left: 39px; }
+  .quick-start-strip { align-items: start; display: grid; gap: 8px 11px; grid-template-columns: auto minmax(0, 1fr); }
+  .quick-start-strip > .text-action { grid-column: 2; justify-self: start; margin-left: 0; }
   .welcome-row h2, .page-intro h2 { font-size: 20px; }
   .welcome-row .muted-copy { max-width: 240px; }
   .week-pill { gap: 0; padding: 7px; }

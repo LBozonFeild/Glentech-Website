@@ -12,6 +12,7 @@
     "dev:web": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --environment jsdom src/App.test.tsx && node --test server/*.test.js",
+    "visual:check": "node scripts/visual-check.mjs",
     "start": "node server/index.js"
   },
   "dependencies": {
@@ -20,6 +21,8 @@
     "react-dom": "^19.1.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@sparticuz/chromium": "^141.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
     "@types/express": "^5.0.3",
@@ -28,6 +31,7 @@
     "@vitejs/plugin-react": "^5.0.2",
     "concurrently": "^9.2.1",
     "jsdom": "^31.3.0",
+    "tar-fs": "^3.1.4",
     "typescript": "^5.9.2",
     "vite": "^7.1.4",
     "vitest": "^5.1.2"
