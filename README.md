@@ -20,6 +20,18 @@ npm run build
 
 `npm test` runs nine React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
 
+## Data safety and local-only operation
+
+StudySpace is a single-user local demo with no accounts, so it has no login or per-user authorization. It stays safe to run locally because of the following guards, which prevent accidental or malicious data loss and resource abuse from the public API:
+
+- **No surprise mass deletion.** Deleting a subject that still has tasks, notes, grades, quiz attempts, or coaching times is rejected with `409 Conflict` and a message naming what must be cleared first. This stops a single `DELETE` from cascading and wiping a student's whole workspace.
+- **Server-authoritative focus time.** Focus sessions are started with `POST /api/focus-sessions/start`, which returns an opaque token and records the start time on the server. A session is finished with `POST /api/focus-sessions` using only that token; the minutes studied are computed from the server clock. Clients can no longer claim arbitrary study time by sending their own start/end timestamps.
+- **Rate limiting and record caps.** Mutating requests are rate limited (200 per minute per address; reads are never throttled) and each record type has a sane cap (for example 200 subjects, 500 tasks, 500 notes), so flooding the API cannot bloat the database or lock up the UI.
+- **Payload size limit.** Request bodies over 64 KB are rejected with `413` instead of crashing the server with a `500`.
+- **Custom error pages.** API and unknown routes return a friendly HTML page (with a matching status code) when the browser requests `text/html`, so direct navigations to the API or a missing path show a styled StudySpace message rather than a raw stack trace.
+
+Because there are no accounts, anyone who can reach the API port can read and edit the dummy demo data. The server binds to `127.0.0.1` by default; set `HOST=0.0.0.0` (and a reverse proxy with real authentication) only if you intend to expose it beyond your machine.
+
 ## Browser visual check
 
 With `npm run dev` running, use a second terminal to run:

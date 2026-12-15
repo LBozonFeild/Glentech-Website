@@ -1,4 +1,4 @@
-import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import type { CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -26,7 +26,9 @@ export const api = {
   deleteCoachingSession: (id: string) =>
     request<void>(`/api/coaching-sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   focusSessions: () => request<FocusSession[]>('/api/focus-sessions'),
-  createFocusSession: (input: { subjectId?: string | null; taskId?: string | null; startedAt: string; endedAt: string }) =>
+  startFocusSession: (input: FocusStartInput) =>
+    request<FocusStartResult>('/api/focus-sessions/start', { method: 'POST', body: JSON.stringify(input) }),
+  createFocusSession: (input: FocusFinishInput) =>
     request<FocusSession>('/api/focus-sessions', { method: 'POST', body: JSON.stringify(input) }),
   createTask: (input: {
     subjectId: string;

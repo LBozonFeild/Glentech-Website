@@ -5,6 +5,90 @@ import { summarizeGrades } from './grade-tracker.js';
 import { recommendStudyPlan } from './study-plan.js';
 
 class InputError extends Error {}
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Resource ceilings so a single client cannot flood the demo database.
+const MAX_SUBJECTS = 500;
+const MAX_TASKS = 5000;
+const MAX_NOTES = 2000;
+const MAX_GRADES = 2000;
+const MAX_QUIZ_ATTEMPTS = 5000;
+const MAX_COACHING = 200;
+const MAX_ACTIVE_FOCUS = 50;
+
+// In-memory fixed-window rate limiter keyed by client address. Only mutating
+// requests are throttled; reads are left unlimited so normal browsing never trips it.
+// Disabled under test so the backend test suite is deterministic.
+const rateWindows = new Map();
+function rateLimit(maxPerMinute) {
+  return (request, _response, next) => {
+    if (process.env.NODE_ENV === 'test') return next();
+    if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return next();
+    const key = request.ip || request.socket?.remoteAddress || 'unknown';
+    const windowStart = Date.now() - 60_000;
+    const hits = (rateWindows.get(key) || []).filter((time) => time > windowStart);
+    rateWindows.set(key, hits);
+    if (hits.length >= maxPerMinute) {
+      return next(new HttpError(429, 'Too many changes in a short time. Please slow down and try again in a minute.'));
+    }
+    hits.push(Date.now());
+    next();
+  };
+}
+
+// Active focus sessions are tracked on the server so elapsed study time
+// cannot be forged by the client (the browser only holds an opaque token).
+const activeFocusSessions = new Map();
+
+function countRows(db, table) {
+  return db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c;
+}
+
+function statusMessage(status) {
+  return ({
+    400: 'Bad request',
+    404: 'Not found',
+    409: 'Conflict',
+    413: 'Payload too large',
+    429: 'Too many requests',
+    500: 'Server error',
+  })[status] || 'Error';
+}
+
+function errorPageHtml(status, title, message) {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StudySpace · ${status}</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: #f7f8fc; color: #2a2d3a; }
+      .card { max-width: 32rem; padding: 2.5rem; text-align: center; }
+      .badge { display: inline-grid; place-items: center; width: 4rem; height: 4rem;
+        border-radius: 1rem; background: #6d63d9; color: #fff; font-size: 1.5rem; margin-bottom: 1rem; }
+      h1 { margin: 0 0 0.5rem; font-size: 1.5rem; }
+      p { margin: 0; color: #5a5f72; line-height: 1.5; }
+      a { color: #6d63d9; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge">${status}</div>
+      <h1>${title}</h1>
+      <p>${message}</p>
+    </main>
+  </body>
+</html>`;
+}
 
 function requiredText(value, label, maxLength = 120) {
   if (typeof value !== 'string' || !value.trim()) throw new InputError(`${label} is required.`);
@@ -295,6 +379,7 @@ function validateGradeWeight(db, subjectId, weight, excludeId = null) {
 export function createApp(db) {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
+  app.use(rateLimit(200));
 
   app.get('/api/health', (_request, response) => response.json({ status: 'ok' }));
 
@@ -309,6 +394,7 @@ export function createApp(db) {
 
   app.post('/api/subjects', (request, response, next) => {
     try {
+      if (countRows(db, 'subjects') >= MAX_SUBJECTS) throw new HttpError(400, 'Subject limit reached. Remove one before adding another.');
       const name = requiredText(request.body?.name, 'Subject name', 60);
       const color = colorValue(request.body?.color);
       const examDate = optionalDate(request.body?.examDate, 'Exam date');
@@ -359,6 +445,19 @@ export function createApp(db) {
   });
 
   app.delete('/api/subjects/:id', (request, response) => {
+    const dependent = db.prepare(`
+      SELECT (
+        (SELECT COUNT(*) FROM tasks WHERE subject_id = ?) +
+        (SELECT COUNT(*) FROM notes WHERE subject_id = ?) +
+        (SELECT COUNT(*) FROM quiz_attempts WHERE subject_id = ?) +
+        (SELECT COUNT(*) FROM grade_items WHERE subject_id = ?)
+      ) AS dependent
+    `).get(request.params.id, request.params.id, request.params.id, request.params.id);
+    if (dependent.dependent > 0) {
+      return response.status(409).json({
+        error: 'Remove this subject’s tasks, notes, quizzes, and grades first — deleting it would erase that work.',
+      });
+    }
     const result = db.prepare('DELETE FROM subjects WHERE id = ?').run(request.params.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Subject not found.' });
     response.status(204).end();
@@ -370,6 +469,7 @@ export function createApp(db) {
 
   app.post('/api/coaching-sessions', (request, response, next) => {
     try {
+      if (countRows(db, 'coaching_sessions') >= MAX_COACHING) throw new HttpError(400, 'Coaching-time limit reached. Remove one before adding another.');
       const body = request.body ?? {};
       const title = requiredText(body.title, 'Coaching session name', 80);
       const subjectId = body.subjectId === undefined || body.subjectId === null || body.subjectId === ''
@@ -404,8 +504,11 @@ export function createApp(db) {
     response.json(listFocusSessions(db));
   });
 
-  app.post('/api/focus-sessions', (request, response, next) => {
+  app.post('/api/focus-sessions/start', (request, response, next) => {
     try {
+      if (activeFocusSessions.size >= MAX_ACTIVE_FOCUS) {
+        throw new HttpError(429, 'Too many active focus sessions. Finish or discard one before starting another.');
+      }
       const body = request.body ?? {};
       let subjectId = body.subjectId === undefined || body.subjectId === null || body.subjectId === ''
         ? null
@@ -421,18 +524,38 @@ export function createApp(db) {
         if (subjectId && subjectId !== task.subjectId) throw new InputError('The selected task must belong to the selected subject.');
         subjectId ??= task.subjectId;
       }
-      const startedAt = timestampValue(body.startedAt, 'Start time');
-      const endedAt = timestampValue(body.endedAt, 'End time');
-      const elapsedMilliseconds = Date.parse(endedAt) - Date.parse(startedAt);
-      if (elapsedMilliseconds <= 0) throw new InputError('Focus session end time must be after its start time.');
-      const minutesStudied = Math.floor(elapsedMilliseconds / 60000);
-      if (minutesStudied < 1 || minutesStudied > 600) throw new InputError('A saved focus session must be between 1 minute and 10 hours.');
+      const token = randomUUID();
+      const startedAt = Date.now();
+      activeFocusSessions.set(token, { subjectId, taskId, startedAt });
+      response.status(201).json({ token, startedAt: new Date(startedAt).toISOString() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/focus-sessions', (request, response, next) => {
+    try {
+      const body = request.body ?? {};
+      const token = body.token;
+      if (typeof token !== 'string' || !activeFocusSessions.has(token)) {
+        throw new HttpError(400, 'This focus session is no longer active. Start a new session to log your time.');
+      }
+      const session = activeFocusSessions.get(token);
+      activeFocusSessions.delete(token);
+      const elapsedMilliseconds = Date.now() - session.startedAt;
+      if (elapsedMilliseconds < 60_000) {
+        throw new HttpError(400, 'Focus sessions are saved only after at least one minute of study.');
+      }
+      const minutesStudied = Math.floor(elapsedMilliseconds / 60_000);
+      if (minutesStudied > 600) {
+        throw new HttpError(400, 'Focus sessions are limited to ten hours. Discard this one and start a new session.');
+      }
       const id = randomUUID();
       db.prepare(`
         INSERT INTO focus_sessions (id, subject_id, task_id, minutes_studied, started_at, ended_at)
         VALUES (?, ?, ?, ?, ?, ?)
-      `).run(id, subjectId, taskId, minutesStudied, startedAt, endedAt);
-      response.status(201).json(listFocusSessions(db).find((session) => session.id === id));
+      `).run(id, session.subjectId, session.taskId, minutesStudied, new Date(session.startedAt).toISOString(), new Date().toISOString());
+      response.status(201).json(listFocusSessions(db).find((s) => s.id === id));
     } catch (error) {
       next(error);
     }
@@ -450,6 +573,7 @@ export function createApp(db) {
 
   app.post('/api/tasks', (request, response, next) => {
     try {
+      if (countRows(db, 'tasks') >= MAX_TASKS) throw new HttpError(400, 'Task limit reached. Remove some work before adding more.');
       const body = request.body ?? {};
       const title = requiredText(body.title, 'Task title', 100);
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
@@ -492,7 +616,7 @@ export function createApp(db) {
         ? boundedInteger(body.estimatedMinutes, 'Estimated time', 1, 600)
         : current.estimatedMinutes;
       if ('estimatedMinutes' in body) { updates.push('estimated_minutes = ?'); values.push(estimatedMinutes); }
-      if ('plannedDate' in body || 'plannedStartTime' in body || 'estimatedMinutes' in body) {
+      if ('plannedDate' in body || 'plannedStartTime' in body) {
         const slot = plannedSlot(
           'plannedDate' in body ? body.plannedDate : current.plannedDate,
           'plannedStartTime' in body ? body.plannedStartTime : current.plannedStartTime,
@@ -525,6 +649,7 @@ export function createApp(db) {
 
   app.post('/api/notes', (request, response, next) => {
     try {
+      if (countRows(db, 'notes') >= MAX_NOTES) throw new HttpError(400, 'Note limit reached. Remove some notes before adding more.');
       const body = request.body ?? {};
       const title = requiredText(body.title, 'Note title', 100);
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
@@ -582,6 +707,7 @@ export function createApp(db) {
 
   app.post('/api/quiz-attempts', (request, response, next) => {
     try {
+      if (countRows(db, 'quiz_attempts') >= MAX_QUIZ_ATTEMPTS) throw new HttpError(400, 'Quiz-attempt limit reached. Remove some practice results before saving more.');
       const body = request.body ?? {};
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
       if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
@@ -607,6 +733,7 @@ export function createApp(db) {
 
   app.post('/api/grades', (request, response, next) => {
     try {
+      if (countRows(db, 'grade_items') >= MAX_GRADES) throw new HttpError(400, 'Grade limit reached. Remove an assessment before adding another.');
       const body = request.body ?? {};
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
       if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
@@ -735,13 +862,31 @@ export function createApp(db) {
     }
   });
 
-  app.use('/api', (_request, response) => response.status(404).json({ error: 'API route not found.' }));
+  app.get('/', (_request, response) => {
+    response.type('html').send(errorPageHtml(200, 'StudySpace API', 'The StudySpace API is running. Open the app to use it.'));
+  });
 
-  app.use((error, _request, response, _next) => {
-    if (error instanceof InputError) return response.status(400).json({ error: error.message });
-    if (error?.type === 'entity.parse.failed') return response.status(400).json({ error: 'Request body must be valid JSON.' });
-    console.error(error);
-    return response.status(500).json({ error: 'Something went wrong. Please try again.' });
+  app.use('/api', (request, response) => {
+    if ((request.headers.accept || '').includes('text/html')) {
+      return response.status(404).type('html').send(errorPageHtml(404, 'Not found', 'That API route does not exist.'));
+    }
+    response.status(404).json({ error: 'API route not found.' });
+  });
+
+  app.use((error, request, response, _next) => {
+    const acceptHtml = (request.headers.accept || '').includes('text/html');
+    const send = (status, message) => {
+      if (acceptHtml) return response.status(status).type('html').send(errorPageHtml(status, statusMessage(status), message));
+      return response.status(status).json({ error: message });
+    };
+    if (error instanceof InputError) return send(400, error.message);
+    if (typeof error.status === 'number') return send(error.status, error.message);
+    if (error?.type === 'entity.too.large' || error?.code === 'LIMIT_ENTITY_TOO_LARGE') {
+      return send(413, 'The request is too large. Keep subject, task, and note text within the listed limits.');
+    }
+    if (error?.type === 'entity.parse.failed') return send(400, 'Request body must be valid JSON.');
+    if (process.env.NODE_ENV !== 'production') console.error(error);
+    return send(500, 'Something went wrong. Please try again.');
   });
 
   return app;

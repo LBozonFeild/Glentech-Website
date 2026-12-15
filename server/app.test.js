@@ -154,41 +154,94 @@ test('adaptive practice focus uses a student topic or saved missed topics', asyn
   });
 });
 
-test('records focus sessions from elapsed timestamps and rolls them into progress', async () => {
+test('starts a server-tracked focus session and records the elapsed minutes on finish', async () => {
   await withServer(async (baseUrl) => {
-    const ended = new Date();
-    ended.setUTCDate(ended.getUTCDate() - 1);
-    ended.setUTCHours(12, 25, 0, 0);
-    const started = new Date(ended.getTime() - 25 * 60 * 1000);
-    const response = await fetch(`${baseUrl}/api/focus-sessions`, {
+    const startResponse = await fetch(`${baseUrl}/api/focus-sessions/start`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        subjectId: 'subject-math',
-        taskId: 'task-math-equations',
-        startedAt: started.toISOString(),
-        endedAt: ended.toISOString(),
-      }),
+      body: JSON.stringify({ subjectId: 'subject-math', taskId: 'task-math-equations' }),
     });
-    assert.equal(response.status, 201);
-    const session = await response.json();
-    assert.equal(session.minutesStudied, 25);
-    assert.equal(session.subjectName, 'Mathematics');
-    assert.equal(session.taskTitle, 'Practise two-step equations');
+    assert.equal(startResponse.status, 201);
+    const { token } = await startResponse.json();
+    assert.ok(typeof token === 'string' && token.length > 0);
+
+    const realNow = Date.now;
+    let session;
+    try {
+      Date.now = () => realNow() + 25 * 60 * 1000;
+      const finishResponse = await fetch(`${baseUrl}/api/focus-sessions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      assert.equal(finishResponse.status, 201);
+      session = await finishResponse.json();
+      assert.equal(session.minutesStudied, 25);
+      assert.equal(session.subjectName, 'Mathematics');
+      assert.equal(session.taskTitle, 'Practise two-step equations');
+    } finally {
+      Date.now = realNow;
+    }
 
     const listed = await fetch(`${baseUrl}/api/focus-sessions`).then((result) => result.json());
     assert.equal(listed[0].id, session.id);
     const progress = await fetch(`${baseUrl}/api/progress`).then((result) => result.json());
     assert.equal(progress.focus.sessionCount, 1);
     assert.equal(progress.focus.totalMinutes, 25);
-    assert.equal(progress.focus.week.find((day) => day.date === started.toISOString().slice(0, 10)).minutes, 25);
 
+    const reused = await fetch(`${baseUrl}/api/focus-sessions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    assert.equal(reused.status, 400);
+
+    const shortStart = await fetch(`${baseUrl}/api/focus-sessions/start`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ subjectId: 'subject-math' }),
+    });
+    const shortToken = (await shortStart.json()).token;
     const tooShort = await fetch(`${baseUrl}/api/focus-sessions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ startedAt: ended.toISOString(), endedAt: new Date(ended.getTime() + 30000).toISOString() }),
+      body: JSON.stringify({ token: shortToken }),
     });
     assert.equal(tooShort.status, 400);
+  });
+});
+
+test('refuses to delete a subject that still has work, preventing surprise mass data loss', async () => {
+  await withServer(async (baseUrl) => {
+    const subjectResponse = await fetch(`${baseUrl}/api/subjects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'To remove', color: '#123456' }),
+    });
+    const subject = await subjectResponse.json();
+    await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ subjectId: subject.id, title: 'Do this first', estimatedMinutes: 15 }),
+    });
+
+    const deleteResponse = await fetch(`${baseUrl}/api/subjects/${subject.id}`, { method: 'DELETE' });
+    assert.equal(deleteResponse.status, 409);
+    assert.match((await deleteResponse.json()).error, /tasks/i);
+
+    const remaining = await fetch(`${baseUrl}/api/subjects`).then((response) => response.json());
+    assert.ok(remaining.some((item) => item.id === subject.id));
+  });
+});
+
+test('returns 413 for a request body over the size limit', async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/subjects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'x'.repeat(70_000) }),
+    });
+    assert.equal(response.status, 413);
   });
 });
 
