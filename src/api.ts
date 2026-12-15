@@ -17,9 +17,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   subjects: () => request<Subject[]>('/api/subjects'),
-  createSubject: (input: { name: string; color: string }) =>
+  createSubject: (input: { name: string; color: string; examDate?: string | null; weeklyGoalMinutes?: number }) =>
     request<Subject>('/api/subjects', { method: 'POST', body: JSON.stringify(input) }),
+  updateSubject: (id: string, input: Partial<Pick<Subject, 'name' | 'color' | 'examDate' | 'weeklyGoalMinutes'>>) =>
+    request<Subject>(`/api/subjects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   tasks: () => request<Task[]>('/api/tasks'),
+  deleteTask: (id: string) =>
+    request<void>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   coachingSessions: () => request<CoachingSession[]>('/api/coaching-sessions'),
   createCoachingSession: (input: Omit<CoachingSession, 'id' | 'subjectName'>) =>
     request<CoachingSession>('/api/coaching-sessions', { method: 'POST', body: JSON.stringify(input) }),
@@ -43,6 +47,10 @@ export const api = {
   notes: () => request<Note[]>('/api/notes'),
   createNote: (input: { subjectId: string; title: string; body: string; tags?: string }) =>
     request<Note>('/api/notes', { method: 'POST', body: JSON.stringify(input) }),
+  updateNote: (id: string, input: { title?: string; body?: string; subjectId?: string; tags?: string; favorite?: boolean }) =>
+    request<Note>(`/api/notes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  deleteNote: (id: string) =>
+    request<void>(`/api/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   quizAttempts: () => request<QuizAttempt[]>('/api/quiz-attempts'),
   createQuizAttempt: (input: { subjectId: string; topic: string; score: number; totalQuestions: number; missedTopics: string }) =>
     request<QuizAttempt>('/api/quiz-attempts', { method: 'POST', body: JSON.stringify(input) }),
