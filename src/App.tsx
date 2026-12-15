@@ -26,7 +26,7 @@ const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
   progress: { title: 'My progress', subtitle: 'Small steps add up. Here is how your study is going.' },
 };
 
-function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'sparkle' | 'calendar' | 'clock' | 'arrow' | 'plus' | 'checkmark'; size?: number }) {
+function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'sparkle' | 'calendar' | 'clock' | 'arrow' | 'plus' | 'checkmark' | 'pencil' | 'trash' | 'star'; size?: number }) {
   const shapes: Record<string, ReactNode> = {
     home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
     book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z" /><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h6" /></>,
@@ -39,6 +39,9 @@ function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' |
     arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
     plus: <><path d="M12 5v14M5 12h14" /></>,
     checkmark: <><path d="m5 12 4 4L19 6" /></>,
+    pencil: <><path d="M4 20h4L19.4 8.6a2 2 0 0 0-2.8-2.8L5 17.2V21z" /><path d="m14.5 7.5 2.8 2.8" /></>,
+    trash: <><path d="M4 7h16" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /><path d="m6 7 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" /><path d="M10 11v6M14 11v6" /></>,
+    star: <><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z" /></>,
   };
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{shapes[name]}</svg>;
 }
@@ -243,8 +246,12 @@ function App() {
     }
   }
 
-  async function createSubject(input: { name: string; color: string }) {
+  async function createSubject(input: { name: string; color: string; examDate?: string | null; weeklyGoalMinutes?: number }) {
     await runAction(() => api.createSubject(input), `${input.name} added to your subjects.`);
+  }
+
+  async function updateSubject(id: string, input: { name: string; color: string; examDate: string | null; weeklyGoalMinutes: number }) {
+    await runAction(() => api.updateSubject(id, input), 'Subject updated.');
   }
 
   async function createTask(input: {
@@ -311,6 +318,18 @@ function App() {
 
   async function createNote(input: { subjectId: string; title: string; body: string; tags?: string }) {
     await runAction(() => api.createNote(input), 'Note saved.');
+  }
+
+  async function updateNote(id: string, input: { title?: string; body?: string; tags?: string; favorite?: boolean }) {
+    await runAction(() => api.updateNote(id, input), 'Note updated.');
+  }
+
+  async function deleteNote(note: Note) {
+    await runAction(() => api.deleteNote(note.id), 'Note removed.');
+  }
+
+  async function deleteTask(task: Task) {
+    await runAction(() => api.deleteTask(task.id), 'Task removed from your work list.');
   }
 
   async function saveAttempt(input: { subjectId: string; topic: string; score: number; totalQuestions: number; missedTopics: string }) {
@@ -423,9 +442,9 @@ function App() {
                 onToggleTask={(task) => { void updateTask(task); }}
               />
             )}
-            {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
-            {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
-            {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
+            {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onUpdate={updateSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
+            {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onDeleteCoaching={deleteCoachingSession} onDelete={deleteTask} onToggle={updateTask} />}
+            {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onUpdateNote={updateNote} onDeleteNote={deleteNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
             {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
             </>}
@@ -526,9 +545,25 @@ function StatCard({ label, value, detail, icon, tone }: { label: string; value: 
   return <article className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon} size={19} /></span><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></article>;
 }
 
-function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string }) => Promise<void>; onOpenWork: (id: string) => void }) {
+function SubjectsScreen({ subjects, tasks, onCreate, onUpdate, onOpenWork }: {
+  subjects: Subject[]; tasks: Task[];
+  onCreate: (input: { name: string; color: string; examDate?: string | null; weeklyGoalMinutes?: number }) => Promise<void>;
+  onUpdate: (id: string, input: { name: string; color: string; examDate: string | null; weeklyGoalMinutes: number }) => Promise<void>;
+  onOpenWork: (id: string) => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [editingSubjectId, setEditingSubjectId] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  function readWeeklyGoal(data: FormData): number | null {
+    const raw = String(data.get('weeklyGoalMinutes') || '').trim();
+    if (!raw) return 0;
+    const minutes = Number(raw);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 2400) return null;
+    return minutes;
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -537,15 +572,45 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
     const name = String(data.get('name') || '').trim();
     const color = String(data.get('color') || '#6d63d9');
     if (!name) { setFormError('Add a subject name first.'); return; }
+    const examDate = String(data.get('examDate') || '');
+    const weeklyGoalMinutes = readWeeklyGoal(data);
+    if (weeklyGoalMinutes === null) { setFormError('Weekly goal must be a whole number of minutes from 0 to 2400.'); return; }
     setSaving(true);
     setFormError('');
     try {
-      await onCreate({ name, color });
+      await onCreate({
+        name,
+        color,
+        ...(examDate ? { examDate } : {}),
+        ...(weeklyGoalMinutes ? { weeklyGoalMinutes } : {}),
+      });
       form.reset();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not add that subject.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function submitEdit(subject: Subject, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const name = String(data.get('name') || '').trim();
+    const color = String(data.get('color') || subject.color);
+    if (!name) { setEditError('Add a subject name first.'); return; }
+    const examDate = String(data.get('examDate') || '');
+    const weeklyGoalMinutes = readWeeklyGoal(data);
+    if (weeklyGoalMinutes === null) { setEditError('Weekly goal must be a whole number of minutes from 0 to 2400.'); return; }
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await onUpdate(subject.id, { name, color, examDate: examDate || null, weeklyGoalMinutes });
+      setEditingSubjectId('');
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'Could not update that subject.');
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -557,6 +622,8 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
         <form className="inline-form subject-form" onSubmit={(event) => void submit(event)}>
           <label className="field"><span>Subject name</span><input name="name" placeholder="e.g. Mathematics" maxLength={60} required /></label>
           <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#6d63d9" aria-label="Subject color" /></label>
+          <label className="field"><span>Exam date <em>(optional)</em></span><input name="examDate" type="date" /></label>
+          <label className="field"><span>Weekly goal (minutes) <em>(optional)</em></span><input name="weeklyGoalMinutes" type="number" min={0} max={2400} placeholder="e.g. 180" /></label>
           <button className="button button-primary" type="submit" disabled={saving}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
@@ -569,10 +636,24 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
           return <article className="subject-card" key={subject.id} style={{ '--subject-color': subject.color } as CSSProperties}>
             <div className="subject-card-top"><span className="subject-card-symbol"><Icon name="book" size={21} /></span><span className="subject-card-dot" /></div>
             <h3>{subject.name}</h3>
+            {editingSubjectId === subject.id ? (
+              <form className="subject-edit-form" aria-label={`Edit ${subject.name}`} onSubmit={(event) => void submitEdit(subject, event)}>
+                <label className="field"><span>Subject name</span><input name="name" defaultValue={subject.name} maxLength={60} required /></label>
+                <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue={subject.color} aria-label={`${subject.name} color`} /></label>
+                <label className="field"><span>Exam date <em>(optional)</em></span><input name="examDate" type="date" defaultValue={subject.examDate ? subject.examDate.slice(0, 10) : ''} /></label>
+                <label className="field"><span>Weekly goal (minutes) <em>(optional)</em></span><input name="weeklyGoalMinutes" type="number" min={0} max={2400} placeholder="e.g. 180" defaultValue={subject.weeklyGoalMinutes || ''} /></label>
+                {editError && <p className="form-error" role="alert">{editError}</p>}
+                <div className="subject-edit-actions">
+                  <button className="button button-primary button-small" type="submit" disabled={editSaving}>{editSaving ? 'Saving…' : 'Save changes'}</button>
+                  <button className="button button-quiet button-small" type="button" onClick={() => { setEditingSubjectId(''); setEditError(''); }}>Cancel</button>
+                </div>
+              </form>
+            ) : <>
             {subject.examDate && <p className="subject-exam"><Icon name="calendar" size={15} /> Next exam {formatDate(subject.examDate, { month: 'short', day: 'numeric' })}</p>}
             <div className="subject-progress-label"><span>{doneCount} of {subjectTasks.length} work items done</span><strong>{subjectTasks.length ? Math.round((doneCount / subjectTasks.length) * 100) : 0}%</strong></div>
             <div className="progress-track"><span style={{ width: `${subjectTasks.length ? Math.round((doneCount / subjectTasks.length) * 100) : 0}%` }} /></div>
-            <div className="subject-card-bottom"><span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span><button type="button" onClick={() => onOpenWork(subject.id)} aria-label={`View ${subject.name} tasks`}><Icon name="arrow" size={18} /></button></div>
+            <div className="subject-card-bottom"><span>{openCount} open {openCount === 1 ? 'task' : 'tasks'}</span><span className="subject-card-actions"><button type="button" onClick={() => { setEditingSubjectId(subject.id); setEditError(''); }} aria-label={`Edit ${subject.name}`}><Icon name="pencil" size={14} /></button><button type="button" onClick={() => onOpenWork(subject.id)} aria-label={`View ${subject.name} tasks`}><Icon name="arrow" size={18} /></button></span></div>
+            </>}
           </article>;
         })}
       </section>
@@ -580,16 +661,18 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
   );
 }
 
-function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilterSubject, onCreate, onCreateCoaching, onDeleteCoaching, onToggle }: {
+function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilterSubject, onCreate, onCreateCoaching, onDeleteCoaching, onDelete, onToggle }: {
   subjects: Subject[]; tasks: Task[]; coachingSessions: CoachingSession[]; filterSubject: string; onFilterSubject: (value: string) => void;
   onCreate: (input: { subjectId: string; title: string; type: TaskType; dueAt?: string | null; plannedDate?: string | null; plannedStartTime?: string | null; priority: TaskPriority; estimatedMinutes: number }) => Promise<void>;
   onCreateCoaching: (input: Omit<CoachingSession, 'id' | 'subjectName'>) => Promise<void>;
   onDeleteCoaching: (session: CoachingSession) => Promise<void>;
+  onDelete: (task: Task) => Promise<void>;
   onToggle: (task: Task) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
   const [coachingSaving, setCoachingSaving] = useState(false);
   const [deletingCoachingId, setDeletingCoachingId] = useState('');
+  const [deletingTaskId, setDeletingTaskId] = useState('');
   const [formError, setFormError] = useState('');
   const [coachingFormError, setCoachingFormError] = useState('');
   const visibleTasks = tasks.filter((task) => filterSubject === 'all' || task.subjectId === filterSubject);
@@ -656,6 +739,17 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
     }
   }
 
+  async function removeTask(task: Task) {
+    setDeletingTaskId(task.id);
+    try {
+      await onDelete(task);
+    } catch {
+      // The shared app alert already explains why the request failed.
+    } finally {
+      setDeletingTaskId('');
+    }
+  }
+
   return (
     <>
       <section className="page-intro work-intro"><div><p className="eyebrow">TASKS, TESTS & DEADLINES</p><h2>Turn a long list into one next step.</h2><p className="muted-copy">Add the work you want to remember. Sort it by due date, then make progress at your pace.</p></div><div className="intro-art intro-art-peach"><Icon name="check" size={35} /></div></section>
@@ -707,7 +801,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
         <div className="section-heading work-list-heading"><div><p className="panel-kicker">YOUR WORK</p><h2>{filterSubject === 'all' ? 'All tasks' : subjects.find((subject) => subject.id === filterSubject)?.name || 'Subject tasks'}</h2></div>
           <label className="field filter-field"><span className="sr-only">Filter by subject</span><select aria-label="Filter tasks by subject" value={filterSubject} onChange={(event) => onFilterSubject(event.target.value)}><option value="all">All subjects</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
         </div>
-        {visibleTasks.length === 0 ? <EmptyState title="Nothing on this list yet" copy="Add a task above when you want to make space for it." /> : <div className="task-list">{visibleTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggle(task)} />)}</div>}
+        {visibleTasks.length === 0 ? <EmptyState title="Nothing on this list yet" copy="Add a task above when you want to make space for it." /> : <div className="task-list">{visibleTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggle(task)} onDelete={() => void removeTask(task)} deleting={deletingTaskId === task.id} />)}</div>}
       </section>
     </>
   );
@@ -773,7 +867,7 @@ function FocusScreen({ subjects, tasks, sessions, activeFocus, elapsedSeconds, o
   );
 }
 
-function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: () => void; compact?: boolean }) {
+function TaskRow({ task, onToggle, compact = false, onDelete, deleting = false }: { task: Task; onToggle: () => void; compact?: boolean; onDelete?: () => void; deleting?: boolean }) {
   const completed = task.status === 'done';
   return (
     <article className={`task-row ${completed ? 'task-completed' : ''} ${compact ? 'task-row-compact' : ''}`}>
@@ -786,6 +880,7 @@ function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: ()
         {task.coachingConflicts.length > 0 && <p className="coaching-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.coachingConflicts.map((session) => `${session.title} (${weekdayLabel(session.dayOfWeek)}, ${formatTime(session.startTime)}–${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
       </div>
       <div className={`task-due ${dueLabel(task.dueAt) === 'Overdue' ? 'due-overdue' : ''}`}><span>{dueLabel(task.dueAt)}</span>{task.dueAt && <small>{formatDate(task.dueAt, { weekday: 'short', month: 'short', day: 'numeric' })}</small>}</div>
+      {onDelete && <button className="task-delete" type="button" onClick={onDelete} disabled={deleting} aria-label={`Delete ${task.title}`}><Icon name="trash" size={15} /></button>}
     </article>
   );
 }
@@ -828,9 +923,11 @@ function matchReviewedQuestions(questions: QuizQuestion[], focusTopic: string | 
   });
 }
 
-function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSubject, onCreateNote, onSaveAttempt, onRequestPractice }: {
+function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSubject, onCreateNote, onUpdateNote, onDeleteNote, onSaveAttempt, onRequestPractice }: {
   subjects: Subject[]; notes: Note[]; attempts: QuizAttempt[]; selectedSubject: string; onSelectedSubject: (id: string) => void;
   onCreateNote: (input: { subjectId: string; title: string; body: string; tags?: string }) => Promise<void>;
+  onUpdateNote: (id: string, input: { title?: string; body?: string; tags?: string; favorite?: boolean }) => Promise<void>;
+  onDeleteNote: (note: Note) => Promise<void>;
   onSaveAttempt: (input: { subjectId: string; topic: string; score: number; totalQuestions: number; missedTopics: string }) => Promise<void>;
   onRequestPractice: (input: { subjectId: string; topic?: string }) => Promise<PracticeFocus>;
 }) {
@@ -850,6 +947,10 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState('');
   const [showNoteForm, setShowNoteForm] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState('');
+  const [noteEditSaving, setNoteEditSaving] = useState(false);
+  const [noteEditError, setNoteEditError] = useState('');
+  const [deletingNoteId, setDeletingNoteId] = useState('');
   const selected = subjects.find((subject) => subject.id === selectedSubject);
   const currentNotes = notes.filter((note) => note.subjectId === selectedSubject);
   const questionBank = selected ? (hardMode ? hardReviewedQuizzes : reviewedQuizzes)[selected.name] || [] : [];
@@ -899,6 +1000,46 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
       setNoteError(error instanceof Error ? error.message : 'Could not save this note.');
     } finally {
       setNoteSaving(false);
+    }
+  }
+
+  async function toggleFavorite(note: Note) {
+    try {
+      await onUpdateNote(note.id, { favorite: !Boolean(note.favorite) });
+    } catch {
+      // The shared app alert already explains why the request failed.
+    }
+  }
+
+  async function submitNoteEdit(note: Note, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const title = String(data.get('title') || '').trim();
+    const body = String(data.get('body') || '').trim();
+    const tags = String(data.get('tags') || '').trim();
+    if (!title || !body) { setNoteEditError('Keep both a title and note text.'); return; }
+    setNoteEditSaving(true);
+    setNoteEditError('');
+    try {
+      await onUpdateNote(note.id, { title, body, tags });
+      setEditingNoteId('');
+    } catch (error) {
+      setNoteEditError(error instanceof Error ? error.message : 'Could not update this note.');
+    } finally {
+      setNoteEditSaving(false);
+    }
+  }
+
+  async function removeNote(note: Note) {
+    setDeletingNoteId(note.id);
+    try {
+      await onDeleteNote(note);
+      setEditingNoteId('');
+    } catch {
+      // The shared app alert already explains why the request failed.
+    } finally {
+      setDeletingNoteId('');
     }
   }
 
@@ -976,7 +1117,31 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
               {noteError && <p className="form-error" role="alert">{noteError}</p>}
               <div className="note-form-actions"><button className="button button-primary button-small" type="submit" disabled={noteSaving}>{noteSaving ? 'Saving…' : 'Save note'}</button><button className="button button-quiet button-small" type="button" onClick={() => { setShowNoteForm(false); setNoteError(''); }}>Cancel</button></div>
             </form>}
-            {currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
+            {currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : <div className="notes-list">{currentNotes.map((note) => (
+              <article className="note-card" key={note.id}>
+                <div className="note-card-heading">
+                  <span className="note-icon"><Icon name="book" size={17} /></span>
+                  <div className="note-card-heading-copy"><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div>
+                  <span className="note-card-actions">
+                    <button className={`note-action ${note.favorite ? 'active' : ''}`} type="button" onClick={() => void toggleFavorite(note)} aria-pressed={Boolean(note.favorite)} aria-label={note.favorite ? `Remove ${note.title} from favorites` : `Add ${note.title} to favorites`}><Icon name="star" size={15} /></button>
+                    <button className="note-action" type="button" onClick={() => { setEditingNoteId(editingNoteId === note.id ? '' : note.id); setNoteEditError(''); }} aria-label={editingNoteId === note.id ? `Stop editing ${note.title}` : `Edit ${note.title}`}><Icon name="pencil" size={15} /></button>
+                    <button className="note-action" type="button" onClick={() => void removeNote(note)} disabled={deletingNoteId === note.id} aria-label={`Delete ${note.title}`}><Icon name="trash" size={15} /></button>
+                  </span>
+                </div>
+                {editingNoteId === note.id ? (
+                  <form className="note-edit-form" aria-label={`Edit note ${note.title}`} onSubmit={(event) => void submitNoteEdit(note, event)}>
+                    <label className="field"><span>Note title</span><input name="title" defaultValue={note.title} maxLength={100} required /></label>
+                    <label className="field"><span>Study note</span><textarea name="body" rows={4} defaultValue={note.body} maxLength={12000} required /></label>
+                    <label className="field"><span>Tags <em>(optional)</em></span><input name="tags" defaultValue={note.tags} maxLength={250} placeholder="e.g. algebra" /></label>
+                    {noteEditError && <p className="form-error" role="alert">{noteEditError}</p>}
+                    <div className="note-form-actions">
+                      <button className="button button-primary button-small" type="submit" disabled={noteEditSaving}>{noteEditSaving ? 'Saving…' : 'Save changes'}</button>
+                      <button className="button button-quiet button-small" type="button" onClick={() => { setEditingNoteId(''); setNoteEditError(''); }}>Cancel</button>
+                    </div>
+                  </form>
+                ) : <p>{note.body}</p>}
+              </article>
+            ))}</div>}
           </section>
           <section className="panel quiz-panel">
             <div className="panel-heading"><div className="quiz-mark"><Icon name="sparkle" size={20} /></div><div><p className="panel-kicker">ADAPTIVE PRACTICE <span className="beta-tag">RULE-BASED</span></p><h2>Build a smart quiz</h2></div></div>

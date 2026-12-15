@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { api } from './api';
@@ -10,9 +10,11 @@ vi.mock('./api', () => ({
   api: {
     subjects: vi.fn(),
     createSubject: vi.fn(),
+    updateSubject: vi.fn(),
     tasks: vi.fn(),
     createTask: vi.fn(),
     updateTask: vi.fn(),
+    deleteTask: vi.fn(),
     coachingSessions: vi.fn(),
     createCoachingSession: vi.fn(),
     deleteCoachingSession: vi.fn(),
@@ -25,6 +27,8 @@ vi.mock('./api', () => ({
     gradeSummary: vi.fn(),
     notes: vi.fn(),
     createNote: vi.fn(),
+    updateNote: vi.fn(),
+    deleteNote: vi.fn(),
     quizAttempts: vi.fn(),
     createQuizAttempt: vi.fn(),
     progress: vi.fn(),
@@ -96,7 +100,9 @@ function summaries(targetGrade = 80): GradeSummary[] {
 
 function setApiDefaults() {
   vi.mocked(api.subjects).mockResolvedValue(subjects);
+  vi.mocked(api.updateSubject).mockResolvedValue(subjects[0]);
   vi.mocked(api.tasks).mockResolvedValue([task]);
+  vi.mocked(api.deleteTask).mockResolvedValue(undefined);
   vi.mocked(api.coachingSessions).mockResolvedValue([coaching]);
   vi.mocked(api.focusSessions).mockResolvedValue([focusSession]);
   vi.mocked(api.grades).mockResolvedValue(grades);
@@ -113,6 +119,8 @@ function setApiDefaults() {
   vi.mocked(api.updateGrade).mockResolvedValue(grades[0]);
   vi.mocked(api.deleteGrade).mockResolvedValue(undefined);
   vi.mocked(api.createNote).mockResolvedValue(notes[0]);
+  vi.mocked(api.updateNote).mockResolvedValue(notes[0]);
+  vi.mocked(api.deleteNote).mockResolvedValue(undefined);
   vi.mocked(api.createQuizAttempt).mockResolvedValue(attempts[0]);
   vi.mocked(api.studyPlan).mockResolvedValue({
     kind: 'recommendation', task, suggestedMinutes: 25, rationale: ['This task fits your available time.'],
@@ -191,6 +199,51 @@ describe('StudySpace user journeys', () => {
     expect(await screen.findByText('History added to your subjects.')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
     expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#6d63d9' });
+  });
+
+  it('creates a subject with an exam date and weekly goal', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Subjects' }));
+
+    const physics: Subject = { id: 'subject-physics', name: 'Physics', color: '#2c9d81', examDate: '2027-03-05T00:00:00.000Z', weeklyGoalMinutes: 240, archived: 0 };
+    vi.mocked(api.createSubject).mockImplementation(async () => {
+      vi.mocked(api.subjects).mockResolvedValue([...subjects, physics]);
+      return physics;
+    });
+
+    await user.type(screen.getByRole('textbox', { name: 'Subject name' }), 'Physics');
+    fireEvent.change(screen.getByLabelText(/Exam date/), { target: { value: '2027-03-05' } });
+    fireEvent.change(screen.getByLabelText(/Weekly goal/), { target: { value: '240' } });
+    await user.click(screen.getByRole('button', { name: 'Add subject' }));
+
+    expect(await screen.findByRole('heading', { name: 'Physics' })).toBeTruthy();
+    expect(await screen.findByText(/Next exam/)).toBeTruthy();
+    expect(api.createSubject).toHaveBeenCalledWith({ name: 'Physics', color: '#6d63d9', examDate: '2027-03-05', weeklyGoalMinutes: 240 });
+  });
+
+  it('updates the exam date and weekly goal from the subject card', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Subjects' }));
+
+    const updated: Subject = { ...subjects[0], examDate: '2027-05-20T00:00:00.000Z', weeklyGoalMinutes: 300 };
+    vi.mocked(api.updateSubject).mockImplementation(async () => {
+      vi.mocked(api.subjects).mockResolvedValue([updated, subjects[1]]);
+      return updated;
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Mathematics' }));
+    const editForm = screen.getByRole('form', { name: 'Edit Mathematics' });
+    fireEvent.change(within(editForm).getByLabelText(/Exam date/), { target: { value: '2027-05-20' } });
+    fireEvent.change(within(editForm).getByLabelText(/Weekly goal/), { target: { value: '300' } });
+    await user.click(within(editForm).getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Subject updated.')).toBeTruthy();
+    expect(api.updateSubject).toHaveBeenCalledWith('subject-math', {
+      name: 'Mathematics', color: '#6d63d9', examDate: '2027-05-20', weeklyGoalMinutes: 300,
+    });
+    expect(await screen.findByText(/Next exam/)).toBeTruthy();
   });
 
   it('shows weighted grades and saves a new assessment from the Grade Tracker', async () => {
@@ -374,5 +427,56 @@ describe('StudySpace user journeys', () => {
     expect(api.createTask).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Review equations', subjectId: 'subject-math', plannedDate: '2026-12-14', plannedStartTime: '16:30',
     }));
+  });
+
+  it('favorites a note, edits its text, and deletes it', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Learn' }));
+
+    vi.mocked(api.updateNote).mockImplementation(async (_id, input) => {
+      const updated: Note = { ...notes[0], ...input, favorite: input.favorite === undefined ? notes[0].favorite : input.favorite ? 1 : 0 };
+      vi.mocked(api.notes).mockResolvedValue([updated]);
+      return updated;
+    });
+    vi.mocked(api.deleteNote).mockImplementation(async () => {
+      vi.mocked(api.notes).mockResolvedValue([]);
+      return undefined;
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Add Equations to favorites' }));
+    expect(await screen.findByText('Note updated.')).toBeTruthy();
+    expect(api.updateNote).toHaveBeenCalledWith('note-math', { favorite: true });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Equations' }));
+    const editForm = screen.getByRole('form', { name: 'Edit note Equations' });
+    fireEvent.change(within(editForm).getByLabelText('Study note'), { target: { value: 'Undo operations in reverse order, then check each step.' } });
+    await user.click(within(editForm).getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/check each step/)).toBeTruthy();
+    expect(api.updateNote).toHaveBeenCalledWith('note-math', {
+      title: 'Equations', body: 'Undo operations in reverse order, then check each step.', tags: 'algebra',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Delete Equations' }));
+    expect(await screen.findByText('Note removed.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Equations' })).toBeNull();
+    expect(api.deleteNote).toHaveBeenCalledWith('note-math');
+  });
+
+  it('deletes a task from My work', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: /My work/ }));
+
+    vi.mocked(api.deleteTask).mockImplementation(async () => {
+      vi.mocked(api.tasks).mockResolvedValue([]);
+      return undefined;
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Delete Practise two-step equations' }));
+    expect(await screen.findByText('Task removed from your work list.')).toBeTruthy();
+    expect(screen.queryByText('Practise two-step equations')).toBeNull();
+    expect(api.deleteTask).toHaveBeenCalledWith('task-math-equations');
   });
 });
