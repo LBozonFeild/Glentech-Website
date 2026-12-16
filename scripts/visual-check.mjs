@@ -76,6 +76,22 @@ try {
   const response = await page.goto(baseUrl, { waitUntil: 'networkidle' });
   assert.equal(response?.status(), 200, `StudySpace did not load at ${baseUrl}`);
   await page.locator('.loading-panel').waitFor({ state: 'detached', timeout: 15_000 });
+  await page.evaluate(() => document.fonts.ready);
+  const paperAppearance = await page.evaluate(() => {
+    const app = document.querySelector('.app-shell');
+    const sheet = app?.querySelector('.page-content');
+    const panel = app?.querySelector('.panel');
+    return {
+      font: app ? getComputedStyle(app.querySelector('.topbar h1')).fontFamily : '',
+      fontLoaded: document.fonts.check('16px Handlee'),
+      sheetCut: sheet ? getComputedStyle(sheet, '::before').clipPath : 'none',
+      cardCut: panel ? getComputedStyle(panel, '::before').clipPath : 'none',
+    };
+  });
+  assert.match(paperAppearance.font, /Handlee/i, 'Paper & Ink uses the self-hosted handwritten font');
+  assert.equal(paperAppearance.fontLoaded, true, 'the handwritten font is loaded locally');
+  assert.match(paperAppearance.sheetCut, /polygon/i, 'the notebook sheet has a torn edge');
+  assert.match(paperAppearance.cardCut, /polygon/i, 'paper cards have torn edges');
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
@@ -127,6 +143,12 @@ try {
   ]) {
     await themeSelect.selectOption(theme.id);
     assert.equal(await page.locator('.app-shell').getAttribute('data-theme'), theme.id);
+    const alternateStyles = await page.evaluate(() => ({
+      font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
+      sheetCut: getComputedStyle(document.querySelector('.page-content'), '::before').clipPath,
+    }));
+    assert.doesNotMatch(alternateStyles.font, /Handlee/i, `${theme.label} keeps its non-handwritten typography`);
+    assert.equal(alternateStyles.sheetCut, 'none', `${theme.label} keeps its clean, clipped-paper styling separate`);
     for (const width of widths) {
       await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
       await assertNoHorizontalOverflow(width, `student/${theme.label}/Today`);
@@ -141,6 +163,8 @@ try {
   await page.getByRole('checkbox', { name: 'Large text' }).check();
   await page.getByRole('checkbox', { name: 'High contrast' }).check();
   assert.equal(await page.locator('.app-shell').evaluate((element) => element.classList.contains('access-large-text') && element.classList.contains('access-high-contrast')), true);
+  const contrastFont = await page.locator('.topbar h1').evaluate((element) => getComputedStyle(element).fontFamily);
+  assert.doesNotMatch(contrastFont, /Handlee/i, 'high contrast preserves the more readable system typography');
   const activeTheme = await themeSelect.inputValue();
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });

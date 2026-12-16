@@ -1258,3 +1258,189 @@ html, body, .app-shell { background: #30463b; }
   margin-top: 1rem;
   overflow-wrap: anywhere;
 }
+
+/* Give Paper & Ink a more tactile, hand-lettered notebook finish. */
+.app-shell[data-theme="paper"]:not(.access-high-contrast) {
+  --font-handwritten: "Handlee", "Segoe Print", "Bradley Hand", cursive;
+  --paper-card-fill: #fff9ed;
+  --paper-cut-sheet: polygon(
+    .35% .55%, 5% .85%, 10% .3%, 16% .72%, 21% .4%, 29% .9%, 36% .25%, 43% .65%, 51% .3%, 58% .8%, 65% .2%, 73% .7%, 81% .35%, 88% .8%, 95% .3%, 99.4% .65%,
+    99.1% 8%, 99.6% 17%, 99% 28%, 99.5% 40%, 98.9% 52%, 99.4% 66%, 98.9% 78%, 99.5% 90%, 99% 96%,
+    98% 99.4%, 91% 99%, 84% 99.6%, 76% 98.9%, 68% 99.5%, 59% 99%, 51% 99.6%, 43% 99%, 34% 99.5%, 26% 98.9%, 17% 99.4%, 9% 99%, .4% 99.3%,
+    .7% 91%, .3% 81%, .8% 70%, .35% 58%, .75% 47%, .3% 36%, .8% 25%, .35% 14%, .7% 5%
+  );
+  --paper-cut-card: polygon(
+    .6% 2%, 5% .6%, 10% 1.7%, 16% .35%, 23% 2.2%, 30% .5%, 37% 1.6%, 45% .35%, 53% 2%, 60% .55%, 68% 1.7%, 76% .4%, 84% 2%, 91% .55%, 99% 1.4%,
+    98% 11%, 99.6% 22%, 98.1% 35%, 99.5% 49%, 98.2% 64%, 99.5% 78%, 98.1% 91%, 99.2% 98.6%,
+    90% 98.5%, 82% 99.6%, 73% 98.1%, 64% 99.5%, 55% 98.2%, 47% 99.6%, 38% 98.3%, 29% 99.7%, 20% 98.2%, 11% 99.5%, .7% 98.5%,
+    1.5% 87%, .3% 74%, 1.6% 61%, .4% 48%, 1.5% 34%, .3% 20%, 1.2% 8%
+  );
+  --paper-cut-card-alt: polygon(
+    .4% .7%, 7% 1.9%, 14% .45%, 22% 1.55%, 31% .35%, 39% 2.1%, 48% .55%, 56% 1.75%, 65% .3%, 74% 1.8%, 83% .45%, 92% 1.7%, 99.2% .5%,
+    98.4% 14%, 99.5% 27%, 98.2% 41%, 99.4% 56%, 98.1% 70%, 99.5% 84%, 98.8% 99%,
+    89% 98.2%, 79% 99.5%, 70% 98.35%, 60% 99.6%, 50% 98.1%, 40% 99.45%, 30% 98.2%, 20% 99.5%, 10% 98.3%, .6% 99%,
+    1.3% 86%, .35% 72%, 1.6% 58%, .4% 44%, 1.4% 30%, .3% 16%
+  );
+}
+
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  isolation: isolate;
+  overflow: visible;
+  position: relative;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar::before {
+  background-color: var(--theme-sheet);
+  background-image:
+    radial-gradient(ellipse at 3% 2%, rgba(109, 84, 50, .07), transparent 22%),
+    radial-gradient(ellipse at 98% 96%, rgba(109, 84, 50, .05), transparent 18%),
+    var(--theme-page-lines);
+  border: 1px solid var(--theme-edge);
+  border-left: 5px solid var(--theme-margin);
+  clip-path: var(--paper-cut-card);
+  content: '';
+  filter: drop-shadow(0 3px 1px rgba(38, 31, 20, .15)) drop-shadow(0 10px 14px rgba(18, 28, 22, .13));
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar h1,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .welcome-row h2,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-intro h2,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .panel-heading h2,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .section-heading h2,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card h3,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card h3,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .task-title-line strong,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quick-start-copy strong,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .sidebar-tip strong {
+  font-family: var(--font-handwritten);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar h1 { font-size: clamp(32px, 3.15vw, 42px); line-height: 1.05; }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card > p {
+  font-family: var(--font-handwritten);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-content {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-content::before {
+  background-color: var(--theme-sheet);
+  background-image:
+    radial-gradient(circle at center, var(--theme-hole) 0 2.7px, var(--theme-sheet) 3.4px 5.1px, transparent 5.8px),
+    linear-gradient(to right, transparent 0 43px, var(--theme-margin) 43px 44px, transparent 44px),
+    radial-gradient(ellipse at 2% 4%, rgba(112, 87, 55, .055), transparent 21%),
+    radial-gradient(ellipse at 97% 93%, rgba(112, 87, 55, .045), transparent 19%),
+    var(--theme-page-lines);
+  background-position: 15px 20px, 0 0, 0 0, 0 0, 0 0;
+  background-repeat: repeat-y, no-repeat, no-repeat, no-repeat, repeat;
+  background-size: 14px 38px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  border: 1px solid var(--theme-edge);
+  clip-path: var(--paper-cut-sheet);
+  content: '';
+  display: block;
+  filter: drop-shadow(0 4px 0 rgba(18, 28, 22, .18)) drop-shadow(0 14px 20px rgba(18, 28, 22, .16));
+  inset: 0;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: auto;
+  z-index: 0;
+}
+
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .panel,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .stat-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-intro,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .recommendation,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .question-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-subject-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-projection,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quick-start-strip,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .week-pill,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .coaching-empty,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-empty {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  isolation: isolate;
+  overflow: visible;
+  position: relative;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .panel::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .stat-card::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-intro::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .recommendation::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .question-card::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-subject-card::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-projection::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quick-start-strip::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .week-pill::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .coaching-empty::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-empty::before {
+  background-color: var(--paper-sheet-color, var(--paper-card-fill));
+  background-image:
+    linear-gradient(to right, var(--paper-left-edge, transparent) 0 4px, transparent 4px),
+    linear-gradient(to bottom, var(--paper-topline, transparent) 0 2px, transparent 2px),
+    radial-gradient(ellipse at 4% 4%, rgba(111, 84, 49, .055), transparent 23%),
+    radial-gradient(ellipse at 98% 96%, rgba(111, 84, 49, .04), transparent 21%),
+    var(--theme-card-lines);
+  border: 1px solid var(--theme-edge);
+  clip-path: var(--paper-cut-card);
+  content: '';
+  display: block;
+  filter: drop-shadow(0 1px 1px rgba(58, 43, 25, .14)) drop-shadow(0 4px 4px rgba(58, 43, 25, .07));
+  height: auto;
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  width: auto;
+  z-index: -1;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .stat-card:nth-child(2n)::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card:nth-child(2n)::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .question-card:nth-child(2n)::before,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .week-pill::before {
+  clip-path: var(--paper-cut-card-alt);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .study-helper-panel { --paper-topline: var(--accent); }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subjects-panel { --paper-topline: #a77c3f; }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .stat-card { --paper-topline: var(--accent); }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card { --paper-topline: var(--subject-color, var(--accent)); }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-intro,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quick-start-strip,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .recommendation,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .week-pill { --paper-sheet-color: var(--theme-soft); }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-intro,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quick-start-strip { --paper-left-edge: var(--accent); }
+
+@media (max-width: 620px) {
+  .app-shell[data-theme="paper"]:not(.access-high-contrast) .page-content::before {
+    background-image:
+      linear-gradient(to right, transparent 0 17px, var(--theme-margin) 17px 18px, transparent 18px),
+      radial-gradient(ellipse at 2% 4%, rgba(112, 87, 55, .055), transparent 21%),
+      radial-gradient(ellipse at 98% 93%, rgba(112, 87, 55, .04), transparent 18%),
+      var(--theme-page-lines);
+    background-position: 0 0, 0 0, 0 0, 0 0;
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+    background-size: 100% 100%;
+  }
+}
