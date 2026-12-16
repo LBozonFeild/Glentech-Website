@@ -108,8 +108,12 @@ try {
     const sheet = app?.querySelector('.page-content');
     const panel = app?.querySelector('.panel');
     const field = app?.querySelector('.role-switch select');
+    const themeField = app?.querySelector('.appearance-theme-field select');
     const primaryButton = app?.querySelector('.button-primary');
     const sidebarTip = app?.querySelector('.sidebar-tip');
+    const subjectRow = app?.querySelector('.subject-row');
+    const taskRow = app?.querySelector('.task-row');
+    const displayPanel = app?.querySelector('.display-settings-panel');
     return {
       font: app ? getComputedStyle(app.querySelector('.topbar h1')).fontFamily : '',
       fontLoaded: document.fonts.check('16px Handlee'),
@@ -117,8 +121,14 @@ try {
       cardCut: panel ? getComputedStyle(panel, '::before').clipPath : 'none',
       fieldBorderTop: field ? getComputedStyle(field).borderTopStyle : 'missing',
       fieldBorderBottom: field ? getComputedStyle(field).borderBottomStyle : 'missing',
+      themeFieldBorderBottom: themeField ? getComputedStyle(themeField).borderBottomStyle : 'missing',
       buttonBorderTop: primaryButton ? getComputedStyle(primaryButton).borderTopStyle : 'missing',
       buttonBorderBottom: primaryButton ? getComputedStyle(primaryButton).borderBottomStyle : 'missing',
+      cardLines: panel ? getComputedStyle(panel, '::before').backgroundImage : 'none',
+      menuCut: displayPanel ? getComputedStyle(displayPanel, '::before').clipPath : 'none',
+      subjectDivider: subjectRow ? getComputedStyle(subjectRow).borderBottomStyle : 'missing',
+      taskDivider: taskRow ? getComputedStyle(taskRow).borderTopStyle : 'missing',
+      taskSideBorder: taskRow ? getComputedStyle(taskRow).borderLeftStyle : 'missing',
       sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').clipPath : 'none',
     };
   });
@@ -128,9 +138,15 @@ try {
   assert.match(paperAppearance.sheetCut, /polygon/i, 'the notebook sheet has a torn edge');
   assert.match(paperAppearance.cardCut, /polygon/i, 'paper cards have torn edges');
   assert.equal(paperAppearance.fieldBorderTop, 'none', 'Paper & Ink fields avoid extra rectangular borders');
-  assert.equal(paperAppearance.fieldBorderBottom, 'solid', 'Paper & Ink fields keep a clear ruled writing line');
+  assert.equal(paperAppearance.fieldBorderBottom, 'dotted', 'Paper & Ink fields use a softer inked writing line');
+  assert.equal(paperAppearance.themeFieldBorderBottom, 'dotted', 'the theme dropdown shares the soft line treatment');
   assert.equal(paperAppearance.buttonBorderTop, 'none', 'Paper & Ink buttons use an ink-line treatment');
-  assert.equal(paperAppearance.buttonBorderBottom, 'solid', 'Paper & Ink buttons retain a clear underline affordance');
+  assert.equal(paperAppearance.buttonBorderBottom, 'dotted', 'Paper & Ink buttons keep a hand-marked underline affordance');
+  assert.doesNotMatch(paperAppearance.cardLines, /repeating-linear-gradient/i, 'paper cards avoid duplicate straight ruling');
+  assert.match(paperAppearance.menuCut, /polygon/i, 'the display dropdown uses a ragged paper edge');
+  assert.equal(paperAppearance.subjectDivider, 'dotted', 'list rows use a soft dotted separator');
+  assert.equal(paperAppearance.taskDivider, 'dotted', 'task rows use a soft dotted separator');
+  assert.equal(paperAppearance.taskSideBorder, 'none', 'dotted separators do not become outlined task boxes');
   assert.match(paperAppearance.sidebarCut, /polygon/i, 'the sidebar note is a paper scrap, not a square card');
 
   for (const width of widths) {
@@ -195,6 +211,12 @@ try {
   await waitForPageAnimation();
   await page.getByText('Display', { exact: true }).click();
   const themeSelect = page.getByRole('combobox', { name: 'Theme' });
+  await themeSelect.waitFor({ state: 'visible' });
+  const themeSelectIsOnTop = await themeSelect.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === element;
+  });
+  assert.equal(themeSelectIsOnTop, true, 'Paper & Ink display menu stays above the notebook page');
 
   for (const theme of [
     { id: 'bluegraph', label: 'Blue Graph' },

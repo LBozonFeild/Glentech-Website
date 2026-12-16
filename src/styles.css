@@ -1315,6 +1315,7 @@ html, body, .app-shell { background: #30463b; }
   font-weight: 400;
   letter-spacing: 0;
 }
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar { z-index: 2; }
 .app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar h1 { font-size: clamp(32px, 3.15vw, 42px); line-height: 1.05; }
 .app-shell[data-theme="paper"]:not(.access-high-contrast) .note-card > p {
   font-size: 15px;
@@ -1714,4 +1715,138 @@ html, body, .app-shell { background: #30463b; }
 .app-shell[data-theme="paper"]:not(.access-high-contrast) .text-button:hover {
   color: var(--accent-dark);
   text-decoration-thickness: 2px;
+}
+
+/* Keep the ruled sheet, but let its ragged edges carry more of the separation. */
+.app-shell[data-theme="paper"]:not(.access-high-contrast) {
+  --theme-rule: rgba(68, 104, 120, .075);
+  --theme-card-lines: none;
+  --theme-soft-lines: repeating-linear-gradient(to bottom, transparent 0 27px, rgba(68, 104, 120, .045) 27px 28px);
+  --paper-control-radius: 5px 2px 4px 3px / 2px 4px 3px 5px;
+}
+
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .sidebar {
+  border-right: 0;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .sidebar-profile {
+  border-top-color: color-mix(in srgb, var(--theme-edge) 55%, transparent);
+  border-top-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .nav-item,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .button,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .topbar-badge,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]),
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option {
+  border-radius: var(--paper-control-radius);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]),
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea {
+  border-bottom-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]):focus,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select:focus,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea:focus {
+  border-bottom-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .button {
+  border-bottom-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .button-primary {
+  border-bottom: 2px dotted var(--accent);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .text-action,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .text-button {
+  text-decoration-style: wavy;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .task-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .coaching-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .focus-history-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .mentor-task-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-assessment-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .recent-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card-bottom {
+  border-color: color-mix(in srgb, var(--theme-edge) 58%, transparent);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-row {
+  border-bottom-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .task-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .coaching-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .focus-history-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .mentor-task-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-assessment-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .recent-row,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .subject-card-bottom {
+  border-top-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .planner-disclaimer,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .appearance-divider,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .page-footer {
+  border-top-color: color-mix(in srgb, var(--theme-edge) 48%, transparent);
+  border-top-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .helper-prompt,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quiz-empty {
+  border-bottom-style: dotted;
+  border-top-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quiz-score,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .practice-rationale,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .hard-timer-band {
+  border-left-style: dotted;
+  border-bottom-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .hard-mode-toggle,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option {
+  border-bottom-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option.selected {
+  border-bottom-style: dotted;
+  border-left-style: dotted;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .display-settings-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  isolation: isolate;
+  overflow: visible;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .display-settings-panel::before {
+  background-color: var(--theme-sheet);
+  background-image:
+    radial-gradient(ellipse at 8% 12%, rgba(112, 87, 55, .04), transparent 52%),
+    radial-gradient(ellipse at 96% 92%, rgba(112, 87, 55, .03), transparent 54%),
+    var(--theme-soft-lines);
+  border: 1px solid var(--theme-edge);
+  clip-path: var(--paper-cut-card-alt);
+  content: '';
+  filter: drop-shadow(0 2px 2px rgba(58, 43, 25, .12)) drop-shadow(0 7px 11px rgba(18, 28, 22, .13));
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .display-settings-panel > * {
+  position: relative;
+  z-index: 1;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .appearance-accent-row code,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .appearance-color-input {
+  border-radius: var(--paper-control-radius);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .appearance-color-input {
+  border-color: var(--theme-edge);
+  border-style: dotted;
+}
+
+@media (max-width: 620px) {
+  .app-shell[data-theme="paper"]:not(.access-high-contrast) .sidebar {
+    border-top-color: color-mix(in srgb, var(--theme-edge) 58%, transparent);
+    border-top-style: dotted;
+  }
 }
