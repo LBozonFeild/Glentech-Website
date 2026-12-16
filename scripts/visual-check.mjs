@@ -98,6 +98,16 @@ async function getAppFontFamilies() {
   });
 }
 
+async function assertReadableFonts(label) {
+  const families = await getAppFontFamilies();
+  assert.ok(families.length >= 1 && families.every((family) => /Handlee|sans-serif/i.test(family)),
+    `${label} uses only the readable body font and the handwritten heading font`);
+  assert.ok(families.some((family) => /system-ui|ui-sans-serif/i.test(family)),
+    `${label} body text uses the readable system font`);
+  assert.ok(families.some((family) => /Handlee/i.test(family)),
+    `${label} keeps handwritten lettering for headings`);
+}
+
 mkdirSync(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch(await getLaunchOptions());
 const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
@@ -141,35 +151,35 @@ try {
     return {
       font: app ? getComputedStyle(app.querySelector('.topbar h1')).fontFamily : '',
       fontLoaded: document.fonts.check('16px Handlee'),
-      sheetCut: sheet ? getComputedStyle(sheet, '::before').clipPath : 'none',
-      cardCut: panel ? getComputedStyle(panel, '::before').clipPath : 'none',
+      sheetCut: sheet ? getComputedStyle(sheet, '::before').borderRadius : '0px',
+      cardCut: panel ? getComputedStyle(panel, '::before').borderRadius : '0px',
       fieldBorderTop: field ? getComputedStyle(field).borderTopStyle : 'missing',
       fieldBorderBottom: field ? getComputedStyle(field).borderBottomStyle : 'missing',
       themeFieldBorderBottom: themeField ? getComputedStyle(themeField).borderBottomStyle : 'missing',
       buttonBorderTop: primaryButton ? getComputedStyle(primaryButton).borderTopStyle : 'missing',
       buttonBorderBottom: primaryButton ? getComputedStyle(primaryButton).borderBottomStyle : 'missing',
       cardLines: panel ? getComputedStyle(panel, '::before').backgroundImage : 'none',
-      menuCut: displayPanel ? getComputedStyle(displayPanel, '::before').clipPath : 'none',
+      menuCut: displayPanel ? getComputedStyle(displayPanel, '::before').borderRadius : '0px',
       taskDivider: taskRow ? getComputedStyle(taskRow).borderTopStyle : 'missing',
       taskSideBorder: taskRow ? getComputedStyle(taskRow).borderLeftStyle : 'missing',
-      sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').clipPath : 'none',
+      sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').borderRadius : '0px',
     };
   });
   assert.match(paperAppearance.font, /Handlee/i, 'the app uses its self-hosted handwritten font');
-  assert.deepEqual(await getAppFontFamilies(), [paperAppearance.font], 'every app element uses the same font');
+  await assertReadableFonts('Paper & Ink');
   assert.equal(paperAppearance.fontLoaded, true, 'the handwritten font is loaded locally');
-  assert.match(paperAppearance.sheetCut, /polygon/i, 'the notebook sheet has a torn edge');
-  assert.match(paperAppearance.cardCut, /polygon/i, 'paper cards have torn edges');
+  assert.ok(Number.parseFloat(paperAppearance.sheetCut) >= 12, 'the notebook sheet has softly rounded corners');
+  assert.ok(Number.parseFloat(paperAppearance.cardCut) >= 10, 'paper cards have softly rounded corners');
   assert.equal(paperAppearance.fieldBorderTop, 'none', 'Paper & Ink fields avoid extra rectangular borders');
   assert.equal(paperAppearance.fieldBorderBottom, 'dotted', 'Paper & Ink fields use a softer inked writing line');
   assert.equal(paperAppearance.themeFieldBorderBottom, 'dotted', 'the theme dropdown shares the soft line treatment');
   assert.equal(paperAppearance.buttonBorderTop, 'none', 'Paper & Ink buttons use an ink-line treatment');
   assert.equal(paperAppearance.buttonBorderBottom, 'dotted', 'Paper & Ink buttons keep a hand-marked underline affordance');
   assert.doesNotMatch(paperAppearance.cardLines, /repeating-linear-gradient/i, 'paper cards avoid duplicate straight ruling');
-  assert.match(paperAppearance.menuCut, /polygon/i, 'the display dropdown uses a ragged paper edge');
+  assert.ok(Number.parseFloat(paperAppearance.menuCut) >= 8, 'the display dropdown menu has soft corners');
   assert.equal(paperAppearance.taskDivider, 'dotted', 'task rows use a soft dotted separator');
   assert.equal(paperAppearance.taskSideBorder, 'none', 'dotted separators do not become outlined task boxes');
-  assert.match(paperAppearance.sidebarCut, /polygon/i, 'the sidebar note is a paper scrap, not a square card');
+  assert.ok(Number.parseFloat(paperAppearance.sidebarCut) >= 10, 'the sidebar note is a rounded paper card');
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
@@ -193,13 +203,13 @@ try {
             formBackground: form ? getComputedStyle(form).backgroundColor : 'missing',
             formLeftBorder: form ? getComputedStyle(form).borderLeftStyle : 'missing',
             formTopBorder: form ? getComputedStyle(form).borderTopStyle : 'missing',
-            subjectCut: subjectCard ? getComputedStyle(subjectCard, '::before').clipPath : 'none',
+            subjectCut: subjectCard ? getComputedStyle(subjectCard, '::before').borderRadius : '0px',
           };
         });
         assert.equal(nestedPaper.formBackground, 'rgba(0, 0, 0, 0)', 'nested grade forms sit directly on the notebook page');
         assert.equal(nestedPaper.formLeftBorder, 'none', 'grade forms do not add rectangular side borders');
         assert.equal(nestedPaper.formTopBorder, 'dashed', 'grade forms remain separated by a light rule');
-        assert.match(nestedPaper.subjectCut, /polygon/i, 'grade summaries remain torn paper slips');
+        assert.ok(Number.parseFloat(nestedPaper.subjectCut) >= 10, 'grade summaries are soft paper cards');
       }
 
       if ([1440, 390, 320].includes(width)) {
@@ -255,8 +265,8 @@ try {
       fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
       buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
     }));
-    assert.match(alternateStyles.font, /Handlee/i, `${theme.label} uses the shared app font`);
-    assert.deepEqual(await getAppFontFamilies(), [alternateStyles.font], `${theme.label} keeps one font throughout`);
+    assert.match(alternateStyles.font, /Handlee/i, `${theme.label} uses the shared heading font`);
+    await assertReadableFonts(theme.label);
     assert.equal(alternateStyles.sheetCut, 'none', `${theme.label} keeps its clean, clipped-paper styling separate`);
     assert.equal(alternateStyles.fieldBorderTop, 'solid', `${theme.label} keeps its own boxed-control styling`);
     assert.equal(alternateStyles.buttonBorderTop, 'solid', `${theme.label} keeps its own filled-button styling`);
@@ -279,8 +289,8 @@ try {
     fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
     buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
   }));
-  assert.match(contrastAppearance.font, /Handlee/i, 'high contrast retains the shared font');
-  assert.deepEqual(await getAppFontFamilies(), [contrastAppearance.font], 'high contrast does not introduce a second font');
+  assert.match(contrastAppearance.font, /Handlee/i, 'high contrast retains the shared heading font');
+  await assertReadableFonts('high contrast');
   assert.equal(contrastAppearance.fieldBorderTop, 'solid', 'high contrast retains clearly bounded form fields');
   assert.equal(contrastAppearance.buttonBorderTop, 'solid', 'high contrast retains filled button controls');
   const activeTheme = await themeSelect.inputValue();

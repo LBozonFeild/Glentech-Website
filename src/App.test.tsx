@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { api } from './api';
@@ -235,22 +235,65 @@ describe('StudySpace user journeys', () => {
     expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-science' });
   });
 
-  it('creates a subject and reloads the subject card from saved data', async () => {
+  it('picks a subject from the Cambridge dropdown and adds it with the chosen color', async () => {
     const user = userEvent.setup();
     await renderApp();
     await user.click(screen.getByRole('button', { name: 'Subjects' }));
+
+    // The manual subject-name text field is gone; a searchable combobox replaces it.
+    expect(screen.queryByRole('textbox', { name: 'Subject name' })).toBeNull();
+    const picker = screen.getByRole('combobox', { name: /Choose a subject/ });
 
     const history: Subject = { id: 'subject-history', name: 'History', color: '#a16443', examDate: null, weeklyGoalMinutes: 0, archived: 0 };
     vi.mocked(api.createSubject).mockImplementation(async () => {
       vi.mocked(api.subjects).mockResolvedValue([...subjects, history]);
       return history;
     });
-    await user.type(screen.getByRole('textbox', { name: 'Subject name' }), 'History');
+
+    // Search narrows the list by syllabus code, showing the official name and code together.
+    await user.click(picker);
+    await user.type(picker, '2147');
+    const listbox = within(screen.getByRole('listbox', { name: 'Cambridge O Level subjects' }));
+    const historyOption = await listbox.findByRole('option', { name: /History/ });
+    expect(historyOption.textContent).toContain('2147');
+    expect(listbox.getAllByRole('option')).toHaveLength(1);
+
+    // Search by name, select the subject, and add it through the existing API flow.
+    await user.clear(picker);
+    await user.type(picker, 'history');
+    await user.click(listbox.getByRole('option', { name: /History/ }));
+    expect((picker as HTMLInputElement).value).toBe('History');
+    expect(screen.getByText('2147')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Add subject' }));
 
     expect(await screen.findByText('History added to your subjects.')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
     expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#35614d' });
+  });
+
+  it('marks subjects already added and refuses to add them a second time', async () => {
+    const user = userEvent.setup();
+    const history: Subject = { id: 'subject-history', name: 'History', color: '#a16443', examDate: null, weeklyGoalMinutes: 0, archived: 0 };
+    vi.mocked(api.subjects).mockResolvedValue([...subjects, history]);
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Subjects' }));
+
+    const picker = screen.getByRole('combobox', { name: /Choose a subject/ });
+    await user.click(picker);
+    await user.type(picker, 'hist');
+
+    // The already-added subject stays visible, clearly marked, and cannot be selected.
+    const listbox = within(screen.getByRole('listbox', { name: 'Cambridge O Level subjects' }));
+    const option = await listbox.findByRole('option', { name: /History/ });
+    expect(option.getAttribute('aria-disabled')).toBe('true');
+    expect(option.textContent).toContain('Added');
+    await user.click(option);
+    expect((picker as HTMLInputElement).value).toBe('hist');
+
+    // Submitting without a valid pick never reaches the API.
+    await user.click(screen.getByRole('button', { name: 'Add subject' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Choose a subject from the Cambridge list.');
+    expect(api.createSubject).not.toHaveBeenCalled();
   });
 
   it('shows weighted grades and saves a new assessment from the Grade Tracker', async () => {

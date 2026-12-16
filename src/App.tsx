@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, ReactNode } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { api } from './api';
+import { oLevelSubjects } from './olevel-subjects';
+import type { OLevelSubject } from './olevel-subjects';
 import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
@@ -589,22 +591,94 @@ function StatCard({ label, value, detail, icon, tone }: { label: string; value: 
   return <article className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon} size={19} /></span><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></article>;
 }
 
+type PickerOption = OLevelSubject & { added: boolean };
+
 function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string }) => Promise<void>; onOpenWork: (id: string) => void }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [picked, setPicked] = useState<PickerOption | null>(null);
+
+  const addedNames = new Set(subjects.map((subject) => subject.name.trim().toLowerCase()));
+
+  function matchingOptions(query: string): PickerOption[] {
+    const normalized = query.trim().toLowerCase();
+    return oLevelSubjects
+      .map((subject) => ({ ...subject, added: addedNames.has(subject.name.trim().toLowerCase()) }))
+      .filter((subject) => !normalized || subject.name.toLowerCase().includes(normalized) || subject.code.includes(normalized));
+  }
+
+  const pickerOptions = matchingOptions(pickerQuery);
+  const listOpen = pickerOpen && pickerOptions.length > 0;
+  const activeOption = listOpen && activeIndex >= 0 ? pickerOptions[activeIndex] : undefined;
+
+  function firstPickableIndex(options: PickerOption[]): number {
+    const index = options.findIndex((option) => !option.added);
+    return index;
+  }
+
+  function pickSubject(subject: PickerOption) {
+    if (subject.added) return;
+    setPicked(subject);
+    setPickerQuery(subject.name);
+    setPickerOpen(false);
+    setActiveIndex(-1);
+  }
+
+  function handlePickerChange(value: string) {
+    const options = matchingOptions(value);
+    setPickerQuery(value);
+    setPicked(null);
+    setPickerOpen(true);
+    setActiveIndex(firstPickableIndex(options));
+  }
+
+  function moveActive(direction: 1 | -1) {
+    const options = matchingOptions(pickerQuery);
+    if (options.length === 0) return;
+    setActiveIndex((current) => {
+      let next = current === -1 ? (direction === 1 ? 0 : options.length - 1) : current + direction;
+      while (next >= 0 && next < options.length && options[next].added) next += direction;
+      if (next < 0 || next >= options.length) return current;
+      return next;
+    });
+  }
+
+  function handlePickerKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown') { event.preventDefault(); if (!pickerOpen) setPickerOpen(true); moveActive(1); return; }
+    if (event.key === 'ArrowUp') { event.preventDefault(); if (!pickerOpen) setPickerOpen(true); moveActive(-1); return; }
+    if (event.key === 'Home' && pickerOpen) { event.preventDefault(); setActiveIndex(firstPickableIndex(matchingOptions(pickerQuery))); return; }
+    if (event.key === 'End' && pickerOpen) {
+      event.preventDefault();
+      const options = matchingOptions(pickerQuery);
+      for (let index = options.length - 1; index >= 0; index -= 1) {
+        if (!options[index].added) { setActiveIndex(index); break; }
+      }
+      return;
+    }
+    if (event.key === 'Enter' && activeOption) { event.preventDefault(); pickSubject(activeOption); return; }
+    if (event.key === 'Escape' && pickerOpen) { event.preventDefault(); setPickerOpen(false); return; }
+    if (event.key === 'Tab') setPickerOpen(false);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const name = String(data.get('name') || '').trim();
     const color = String(data.get('color') || '#35614d');
-    if (!name) { setFormError('Add a subject name first.'); return; }
+    if (!picked) { setFormError('Choose a subject from the Cambridge list.'); return; }
+    if (picked.added) { setFormError(`${picked.name} is already in your subjects.`); return; }
     setSaving(true);
     setFormError('');
     try {
-      await onCreate({ name, color });
+      await onCreate({ name: picked.name, color });
       form.reset();
+      setPickerQuery('');
+      setPicked(null);
+      setPickerOpen(false);
+      setActiveIndex(-1);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not add that subject.');
     } finally {
@@ -618,7 +692,48 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
       <section className="panel form-panel">
         <div className="section-heading"><div><p className="panel-kicker">QUICK SETUP</p><h2>Add a subject</h2></div></div>
         <form className="inline-form subject-form" onSubmit={(event) => void submit(event)}>
-          <label className="field"><span>Subject name</span><input name="name" placeholder="e.g. Mathematics" maxLength={60} required /></label>
+          <div className="field subject-combobox">
+            <label htmlFor="subject-picker">
+              Choose a subject
+              {picked && <span className="combo-selected-code">{picked.code}</span>}
+            </label>
+            <input
+              id="subject-picker"
+              type="text"
+              role="combobox"
+              autoComplete="off"
+              aria-expanded={listOpen}
+              aria-controls="subject-options"
+              aria-autocomplete="list"
+              aria-activedescendant={activeOption ? `subject-option-${activeOption.code}` : undefined}
+              value={pickerQuery}
+              placeholder="Search name or syllabus code"
+              required
+              onChange={(event) => handlePickerChange(event.target.value)}
+              onFocus={() => setPickerOpen(true)}
+              onBlur={() => setPickerOpen(false)}
+              onKeyDown={(event) => handlePickerKeyDown(event)}
+            />
+            <ul id="subject-options" className="combo-list" role="listbox" aria-label="Cambridge O Level subjects" hidden={!listOpen} onMouseDown={(event) => event.preventDefault()}>
+              {listOpen && pickerOptions.map((option, index) => (
+                <li
+                  key={option.code}
+                  id={`subject-option-${option.code}`}
+                  role="option"
+                  aria-selected={picked?.code === option.code}
+                  aria-disabled={option.added ? 'true' : undefined}
+                  className={`combo-option${option.added ? ' is-added' : ''}${index === activeIndex ? ' is-active' : ''}`}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => pickSubject(option)}
+                >
+                  <span className="combo-option-name">{option.name}</span>
+                  <span className="combo-option-code">{option.code}</span>
+                  {option.added && <span className="combo-option-added">Added</span>}
+                </li>
+              ))}
+            </ul>
+            <p className="combo-empty" role="status" hidden={!(pickerOpen && pickerOptions.length === 0)}>No subject matches “{pickerQuery.trim()}”.</p>
+          </div>
           <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#35614d" aria-label="Subject color" /></label>
           <button className="button button-primary" type="submit" disabled={saving}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
