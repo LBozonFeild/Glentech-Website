@@ -6,7 +6,7 @@ import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, Prac
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
 type DemoRole = 'student' | 'mentor';
 type AppearanceTheme = 'paper' | 'bluegraph' | 'rosewood';
-interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number }
+interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number; token: string }
 
 const appearanceThemes: Array<{ id: AppearanceTheme; label: string; accent: string }> = [
   { id: 'paper', label: 'Paper & Ink', accent: '#35614d' },
@@ -162,6 +162,7 @@ function readActiveFocusTimer(): ActiveFocusTimer | null {
     const value = JSON.parse(saved) as Partial<ActiveFocusTimer>;
     if (typeof value.startedAt !== 'string' || !Number.isFinite(Date.parse(value.startedAt))) return null;
     if (![15, 25, 45].includes(Number(value.goalMinutes))) return null;
+    if (typeof value.token !== 'string' || !value.token) return null;
     if (value.subjectId !== null && typeof value.subjectId !== 'string') return null;
     if (value.taskId !== null && typeof value.taskId !== 'string') return null;
     return {
@@ -169,6 +170,7 @@ function readActiveFocusTimer(): ActiveFocusTimer | null {
       subjectId: value.subjectId ?? null,
       taskId: value.taskId ?? null,
       goalMinutes: Number(value.goalMinutes),
+      token: value.token,
     };
   } catch { return null; }
 }
@@ -346,22 +348,22 @@ function App() {
     await runAction(() => api.deleteCoachingSession(session.id), 'Coaching time removed.');
   }
 
-  function startFocusSession(input: { subjectId: string | null; taskId: string | null; goalMinutes: number }) {
+  async function startFocusSession(input: { subjectId: string | null; taskId: string | null; goalMinutes: number }) {
     if (activeFocus) return;
     setNotice('');
     setError('');
-    setActiveFocus({ ...input, startedAt: new Date().toISOString() });
+    try {
+      const session = await api.startFocusSession({ subjectId: input.subjectId, taskId: input.taskId });
+      setActiveFocus({ ...input, startedAt: session.startedAt, token: session.token });
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : 'Could not start a focus session. Try again.');
+    }
   }
 
   async function finishFocusSession() {
     if (!activeFocus) return;
     try {
-      await runAction(() => api.createFocusSession({
-        subjectId: activeFocus.subjectId,
-        taskId: activeFocus.taskId,
-        startedAt: activeFocus.startedAt,
-        endedAt: new Date().toISOString(),
-      }), 'Focus time saved to your progress.');
+      await runAction(() => api.createFocusSession({ token: activeFocus.token }), 'Focus time saved to your progress.');
       setActiveFocus(null);
     } catch {
       // The shared app alert explains the failure; keep the timer active to avoid losing time.

@@ -95,6 +95,20 @@ export interface FocusSession {
   endedAt: string;
 }
 
+export interface FocusStartInput {
+  subjectId: string | null;
+  taskId: string | null;
+}
+
+export interface FocusStartResult {
+  token: string;
+  startedAt: string;
+}
+
+export interface FocusFinishInput {
+  token: string;
+}
+
 export interface PracticeFocus {
   subjectId: string;
   focusTopic: string | null;

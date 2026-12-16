@@ -17,6 +17,7 @@ vi.mock('./api', () => ({
     createCoachingSession: vi.fn(),
     deleteCoachingSession: vi.fn(),
     focusSessions: vi.fn(),
+    startFocusSession: vi.fn(),
     createFocusSession: vi.fn(),
     grades: vi.fn(),
     createGrade: vi.fn(),
@@ -109,6 +110,7 @@ function setApiDefaults() {
   vi.mocked(api.createCoachingSession).mockResolvedValue(coaching);
   vi.mocked(api.deleteCoachingSession).mockResolvedValue(undefined);
   vi.mocked(api.createFocusSession).mockResolvedValue(focusSession);
+  vi.mocked(api.startFocusSession).mockImplementation(async () => ({ token: 'focus-token', startedAt: new Date().toISOString() }));
   vi.mocked(api.createGrade).mockResolvedValue(grades[0]);
   vi.mocked(api.updateGrade).mockResolvedValue(grades[0]);
   vi.mocked(api.deleteGrade).mockResolvedValue(undefined);
@@ -348,19 +350,25 @@ describe('StudySpace user journeys', () => {
     expect(api.createFocusSession).not.toHaveBeenCalled();
 
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: 'Start focus timer' }));
-    const savedTimer = JSON.parse(window.localStorage.getItem('studyspace-active-focus') || 'null') as { startedAt: string } | null;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start focus timer' }));
+    });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    const savedTimer = JSON.parse(window.localStorage.getItem('studyspace-active-focus') || 'null') as { startedAt: string; token: string } | null;
     expect(savedTimer?.startedAt).toBeTruthy();
+    expect(savedTimer?.token).toBe('focus-token');
     await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
     expect(document.querySelector('.focus-clock')?.textContent).toBe('01:01');
-    fireEvent.click(screen.getByRole('button', { name: 'Finish & save' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Finish & save' }));
+    });
     await act(async () => {
       for (let index = 0; index < 10; index += 1) await Promise.resolve();
     });
 
     expect(api.createFocusSession).toHaveBeenCalledTimes(1);
-    const input = vi.mocked(api.createFocusSession).mock.calls[0][0];
-    expect(Date.parse(input.endedAt) - Date.parse(input.startedAt)).toBe(61_000);
+    expect(vi.mocked(api.createFocusSession).mock.calls[0][0]).toEqual({ token: 'focus-token' });
     expect(window.localStorage.getItem('studyspace-active-focus')).toBeNull();
     expect(screen.getByText('Focus time saved to your progress.')).toBeTruthy();
   });
