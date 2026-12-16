@@ -74,6 +74,13 @@ async function waitForPageAnimation() {
   });
 }
 
+async function getAppFontFamilies() {
+  return page.locator('.app-shell').evaluate((app) => {
+    const elements = [app, ...app.querySelectorAll('*')];
+    return [...new Set(elements.map((element) => getComputedStyle(element).fontFamily))];
+  });
+}
+
 mkdirSync(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch(await getLaunchOptions());
 const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
@@ -115,7 +122,8 @@ try {
       sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').clipPath : 'none',
     };
   });
-  assert.match(paperAppearance.font, /Handlee/i, 'Paper & Ink uses the self-hosted handwritten font');
+  assert.match(paperAppearance.font, /Handlee/i, 'the app uses its self-hosted handwritten font');
+  assert.deepEqual(await getAppFontFamilies(), [paperAppearance.font], 'every app element uses the same font');
   assert.equal(paperAppearance.fontLoaded, true, 'the handwritten font is loaded locally');
   assert.match(paperAppearance.sheetCut, /polygon/i, 'the notebook sheet has a torn edge');
   assert.match(paperAppearance.cardCut, /polygon/i, 'paper cards have torn edges');
@@ -200,7 +208,8 @@ try {
       fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
       buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
     }));
-    assert.doesNotMatch(alternateStyles.font, /Handlee/i, `${theme.label} keeps its non-handwritten typography`);
+    assert.match(alternateStyles.font, /Handlee/i, `${theme.label} uses the shared app font`);
+    assert.deepEqual(await getAppFontFamilies(), [alternateStyles.font], `${theme.label} keeps one font throughout`);
     assert.equal(alternateStyles.sheetCut, 'none', `${theme.label} keeps its clean, clipped-paper styling separate`);
     assert.equal(alternateStyles.fieldBorderTop, 'solid', `${theme.label} keeps its own boxed-control styling`);
     assert.equal(alternateStyles.buttonBorderTop, 'solid', `${theme.label} keeps its own filled-button styling`);
@@ -223,7 +232,8 @@ try {
     fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
     buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
   }));
-  assert.doesNotMatch(contrastAppearance.font, /Handlee/i, 'high contrast preserves the more readable system typography');
+  assert.match(contrastAppearance.font, /Handlee/i, 'high contrast retains the shared font');
+  assert.deepEqual(await getAppFontFamilies(), [contrastAppearance.font], 'high contrast does not introduce a second font');
   assert.equal(contrastAppearance.fieldBorderTop, 'solid', 'high contrast retains clearly bounded form fields');
   assert.equal(contrastAppearance.buttonBorderTop, 'solid', 'high contrast retains filled button controls');
   const activeTheme = await themeSelect.inputValue();
