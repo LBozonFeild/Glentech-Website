@@ -101,6 +101,7 @@ try {
     const sheet = app?.querySelector('.page-content');
     const panel = app?.querySelector('.panel');
     const field = app?.querySelector('.role-switch select');
+    const primaryButton = app?.querySelector('.button-primary');
     const sidebarTip = app?.querySelector('.sidebar-tip');
     return {
       font: app ? getComputedStyle(app.querySelector('.topbar h1')).fontFamily : '',
@@ -109,6 +110,8 @@ try {
       cardCut: panel ? getComputedStyle(panel, '::before').clipPath : 'none',
       fieldBorderTop: field ? getComputedStyle(field).borderTopStyle : 'missing',
       fieldBorderBottom: field ? getComputedStyle(field).borderBottomStyle : 'missing',
+      buttonBorderTop: primaryButton ? getComputedStyle(primaryButton).borderTopStyle : 'missing',
+      buttonBorderBottom: primaryButton ? getComputedStyle(primaryButton).borderBottomStyle : 'missing',
       sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').clipPath : 'none',
     };
   });
@@ -118,6 +121,8 @@ try {
   assert.match(paperAppearance.cardCut, /polygon/i, 'paper cards have torn edges');
   assert.equal(paperAppearance.fieldBorderTop, 'none', 'Paper & Ink fields avoid extra rectangular borders');
   assert.equal(paperAppearance.fieldBorderBottom, 'solid', 'Paper & Ink fields keep a clear ruled writing line');
+  assert.equal(paperAppearance.buttonBorderTop, 'none', 'Paper & Ink buttons use an ink-line treatment');
+  assert.equal(paperAppearance.buttonBorderBottom, 'solid', 'Paper & Ink buttons retain a clear underline affordance');
   assert.match(paperAppearance.sidebarCut, /polygon/i, 'the sidebar note is a paper scrap, not a square card');
 
   for (const width of widths) {
@@ -193,10 +198,12 @@ try {
       font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
       sheetCut: getComputedStyle(document.querySelector('.page-content'), '::before').clipPath,
       fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
+      buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
     }));
     assert.doesNotMatch(alternateStyles.font, /Handlee/i, `${theme.label} keeps its non-handwritten typography`);
     assert.equal(alternateStyles.sheetCut, 'none', `${theme.label} keeps its clean, clipped-paper styling separate`);
     assert.equal(alternateStyles.fieldBorderTop, 'solid', `${theme.label} keeps its own boxed-control styling`);
+    assert.equal(alternateStyles.buttonBorderTop, 'solid', `${theme.label} keeps its own filled-button styling`);
     for (const width of widths) {
       await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
       await assertNoHorizontalOverflow(width, `student/${theme.label}/Today`);
@@ -214,9 +221,11 @@ try {
   const contrastAppearance = await page.evaluate(() => ({
     font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
     fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
+    buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
   }));
   assert.doesNotMatch(contrastAppearance.font, /Handlee/i, 'high contrast preserves the more readable system typography');
   assert.equal(contrastAppearance.fieldBorderTop, 'solid', 'high contrast retains clearly bounded form fields');
+  assert.equal(contrastAppearance.buttonBorderTop, 'solid', 'high contrast retains filled button controls');
   const activeTheme = await themeSelect.inputValue();
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
