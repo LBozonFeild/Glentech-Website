@@ -18,7 +18,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs nine React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+`npm test` runs ten React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, the Cambridge O Level subject catalog, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
 
 ## Browser visual check
 
@@ -35,6 +35,7 @@ The API uses Node's built-in SQLite module and stores the local demo database at
 ## What works
 
 - Add subjects, tasks, and notes; complete or reopen tasks; and filter work by subject.
+- Search the official Cambridge O Level subject catalog (35 subjects with syllabus codes, checked against Cambridge's directory on 16 December 2026), pick the subjects you study, and add them without duplicates. The API saves the official subject name; the syllabus code stays visible in the catalog.
 - Add recurring weekly coaching times. Study plans that overlap them are saved with a warning, never blocked.
 - Record assessment scores, course-weight percentages, and optional dates. The tracker shows each subject's weighted current grade and estimates the average needed on the remaining course weight to reach a chosen target. This is a what-if calculation based on entered values—not a prediction. Assessment weights for a subject may total up to 100%.
 - Use team-checked Mathematics and Science quizzes. Adaptive practice uses a typed topic or the most recently missed quiz topic to select from the reviewed question bank. Hard Mode uses separate checked questions and a 60-second timer; completed answers can be saved after time expires.

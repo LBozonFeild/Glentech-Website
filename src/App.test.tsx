@@ -193,6 +193,53 @@ describe('StudySpace user journeys', () => {
     expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#6d63d9' });
   });
 
+  it('searches the Cambridge O Level catalog and adds chosen subjects without duplicates', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Subjects' }));
+
+    // Nothing is added until the student chooses subjects from the catalog.
+    expect(api.createSubject).not.toHaveBeenCalled();
+
+    // Search narrows the catalog by name or syllabus code.
+    const search = screen.getByRole('searchbox', { name: 'Search Cambridge O Level subjects' });
+    await user.type(search, '5054');
+    expect(screen.getByRole('checkbox', { name: 'Select Physics' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Select Chemistry' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Select Mathematics (Syllabus D)' })).toBeNull();
+
+    const created: Subject[] = [];
+    vi.mocked(api.createSubject).mockImplementation(async (input) => {
+      const subject: Subject = { id: `subject-${input.name}`, name: input.name, color: input.color, examDate: null, weeklyGoalMinutes: 0, archived: 0 };
+      created.push(subject);
+      vi.mocked(api.subjects).mockResolvedValue([...subjects, ...created]);
+      return subject;
+    });
+
+    // Choose two subjects and add them together.
+    await user.clear(search);
+    await user.type(search, 'physics');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Physics' }));
+    await user.clear(search);
+    await user.type(search, 'chemistry');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Chemistry' }));
+    await user.click(screen.getByRole('button', { name: 'Add selected (2)' }));
+
+    expect(await screen.findByText('2 subjects added to your study space.')).toBeTruthy();
+    expect(api.createSubject).toHaveBeenCalledTimes(2);
+    expect(api.createSubject).toHaveBeenCalledWith({ name: 'Physics', color: '#c98a2e' });
+    expect(api.createSubject).toHaveBeenCalledWith({ name: 'Chemistry', color: '#c95d5b' });
+    expect(await screen.findByRole('heading', { name: 'Physics' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Chemistry' })).toBeTruthy();
+
+    // Added subjects are locked in the catalog so they cannot be added twice.
+    await user.clear(search);
+    const physicsBox = screen.getByRole('checkbox', { name: 'Select Physics' }) as HTMLInputElement;
+    expect(physicsBox.checked).toBe(true);
+    expect(physicsBox.disabled).toBe(true);
+    expect(screen.getAllByText('Added')).toHaveLength(2);
+  });
+
   it('shows weighted grades and saves a new assessment from the Grade Tracker', async () => {
     const user = userEvent.setup();
     await renderApp();
