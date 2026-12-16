@@ -100,17 +100,25 @@ try {
     const app = document.querySelector('.app-shell');
     const sheet = app?.querySelector('.page-content');
     const panel = app?.querySelector('.panel');
+    const field = app?.querySelector('.role-switch select');
+    const sidebarTip = app?.querySelector('.sidebar-tip');
     return {
       font: app ? getComputedStyle(app.querySelector('.topbar h1')).fontFamily : '',
       fontLoaded: document.fonts.check('16px Handlee'),
       sheetCut: sheet ? getComputedStyle(sheet, '::before').clipPath : 'none',
       cardCut: panel ? getComputedStyle(panel, '::before').clipPath : 'none',
+      fieldBorderTop: field ? getComputedStyle(field).borderTopStyle : 'missing',
+      fieldBorderBottom: field ? getComputedStyle(field).borderBottomStyle : 'missing',
+      sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').clipPath : 'none',
     };
   });
   assert.match(paperAppearance.font, /Handlee/i, 'Paper & Ink uses the self-hosted handwritten font');
   assert.equal(paperAppearance.fontLoaded, true, 'the handwritten font is loaded locally');
   assert.match(paperAppearance.sheetCut, /polygon/i, 'the notebook sheet has a torn edge');
   assert.match(paperAppearance.cardCut, /polygon/i, 'paper cards have torn edges');
+  assert.equal(paperAppearance.fieldBorderTop, 'none', 'Paper & Ink fields avoid extra rectangular borders');
+  assert.equal(paperAppearance.fieldBorderBottom, 'solid', 'Paper & Ink fields keep a clear ruled writing line');
+  assert.match(paperAppearance.sidebarCut, /polygon/i, 'the sidebar note is a paper scrap, not a square card');
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
@@ -123,6 +131,22 @@ try {
       assert.match((await heading.textContent())?.trim() || '', screen.heading, `${width}px: wrong heading after opening ${screen.label}`);
       await waitForPageAnimation();
       await assertNoHorizontalOverflow(width, `student/${screen.label}`);
+      if (width === 1440 && screen.id === 'progress') {
+        const nestedPaper = await page.evaluate(() => {
+          const form = document.querySelector('.grade-add-form');
+          const subjectCard = document.querySelector('.grade-subject-card');
+          return {
+            formBackground: form ? getComputedStyle(form).backgroundColor : 'missing',
+            formLeftBorder: form ? getComputedStyle(form).borderLeftStyle : 'missing',
+            formTopBorder: form ? getComputedStyle(form).borderTopStyle : 'missing',
+            subjectCut: subjectCard ? getComputedStyle(subjectCard, '::before').clipPath : 'none',
+          };
+        });
+        assert.equal(nestedPaper.formBackground, 'rgba(0, 0, 0, 0)', 'nested grade forms sit directly on the notebook page');
+        assert.equal(nestedPaper.formLeftBorder, 'none', 'grade forms do not add rectangular side borders');
+        assert.equal(nestedPaper.formTopBorder, 'dashed', 'grade forms remain separated by a light rule');
+        assert.match(nestedPaper.subjectCut, /polygon/i, 'grade summaries remain torn paper slips');
+      }
 
       if ([1440, 390, 320].includes(width)) {
         await page.screenshot({
@@ -168,9 +192,11 @@ try {
     const alternateStyles = await page.evaluate(() => ({
       font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
       sheetCut: getComputedStyle(document.querySelector('.page-content'), '::before').clipPath,
+      fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
     }));
     assert.doesNotMatch(alternateStyles.font, /Handlee/i, `${theme.label} keeps its non-handwritten typography`);
     assert.equal(alternateStyles.sheetCut, 'none', `${theme.label} keeps its clean, clipped-paper styling separate`);
+    assert.equal(alternateStyles.fieldBorderTop, 'solid', `${theme.label} keeps its own boxed-control styling`);
     for (const width of widths) {
       await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
       await assertNoHorizontalOverflow(width, `student/${theme.label}/Today`);
@@ -185,8 +211,12 @@ try {
   await page.getByRole('checkbox', { name: 'Large text' }).check();
   await page.getByRole('checkbox', { name: 'High contrast' }).check();
   assert.equal(await page.locator('.app-shell').evaluate((element) => element.classList.contains('access-large-text') && element.classList.contains('access-high-contrast')), true);
-  const contrastFont = await page.locator('.topbar h1').evaluate((element) => getComputedStyle(element).fontFamily);
-  assert.doesNotMatch(contrastFont, /Handlee/i, 'high contrast preserves the more readable system typography');
+  const contrastAppearance = await page.evaluate(() => ({
+    font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
+    fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
+  }));
+  assert.doesNotMatch(contrastAppearance.font, /Handlee/i, 'high contrast preserves the more readable system typography');
+  assert.equal(contrastAppearance.fieldBorderTop, 'solid', 'high contrast retains clearly bounded form fields');
   const activeTheme = await themeSelect.inputValue();
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });

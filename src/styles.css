@@ -1540,3 +1540,135 @@ html, body, .app-shell { background: #30463b; }
   .app-shell .nav-item:hover:not(.active) { transform: translateY(-2px); }
   .app-shell .nav-item.active::before { transform-origin: center; }
 }
+
+/* Keep Paper & Ink's small details ruled or torn, instead of adding nested boxes. */
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .sidebar-tip {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  isolation: isolate;
+  position: relative;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .sidebar-tip::before {
+  background-color: var(--theme-soft);
+  background-image:
+    linear-gradient(to right, transparent 0 11px, var(--theme-margin) 11px 14px, transparent 14px),
+    var(--theme-soft-lines);
+  background-repeat: no-repeat, repeat;
+  clip-path: var(--paper-cut-card);
+  content: '';
+  filter: drop-shadow(0 2px 2px rgba(58, 43, 25, .12));
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .tip-icon {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]),
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea {
+  background-color: color-mix(in srgb, var(--theme-sheet) 56%, transparent);
+  border: 0;
+  border-bottom: 1px solid var(--theme-edge);
+  border-radius: 2px 2px 0 0;
+  box-shadow: none;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea {
+  background-image: var(--theme-page-lines);
+  padding: 8px 8px 10px;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]):hover,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select:hover,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea:hover {
+  border-bottom-color: var(--accent);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]):focus,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select:focus,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea:focus {
+  border-bottom: 2px solid var(--accent);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field input:not([type="color"]):focus-visible,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field select:focus-visible,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .field textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .note-form,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-add-form,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .grade-target-form {
+  background: transparent;
+  border: 0;
+  border-top: 1px dashed var(--theme-edge);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px 0 0;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .helper-prompt,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quiz-empty {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--theme-edge);
+  border-radius: 0;
+  box-shadow: none;
+  border-top: 1px solid var(--theme-edge);
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .quiz-score,
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .practice-rationale {
+  background: var(--theme-soft-lines);
+  border: 0;
+  border-bottom: 1px dashed var(--theme-edge);
+  border-left: 3px solid var(--accent);
+  border-radius: 0;
+  box-shadow: none;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .hard-mode-toggle {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--theme-edge);
+  border-radius: 0;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .hard-timer-band {
+  background: var(--theme-soft-lines);
+  border: 0;
+  border-bottom: 1px solid var(--theme-edge);
+  border-left: 3px solid var(--accent);
+  border-radius: 0;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .hard-timer-band.timer-expired {
+  background-color: #f6e8e3;
+  border-left-color: var(--theme-margin);
+  color: #823e34;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--theme-edge);
+  border-radius: 0;
+  padding-left: 9px;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option.selected {
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent);
+  border-left: 3px solid var(--accent);
+  color: var(--theme-ink);
+  padding-left: 6px;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option.answer-correct {
+  background: color-mix(in srgb, #36764f 10%, var(--theme-sheet));
+  border-bottom-color: #36764f;
+  border-left: 3px solid #36764f;
+  color: #315942;
+}
+.app-shell[data-theme="paper"]:not(.access-high-contrast) .answer-option.answer-wrong {
+  background: color-mix(in srgb, #a45e53 8%, var(--theme-sheet));
+  border-bottom-color: #a45e53;
+  border-left: 3px solid #a45e53;
+  color: #88463c;
+}
