@@ -407,7 +407,6 @@ function App() {
 
   const page = pageCopy[screen];
   const activeTasks = tasks.filter((task) => task.status !== 'done');
-  const completedToday = progress?.tasks.completed ?? 0;
   const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
   const appearanceStyle = {
     '--user-accent': activeAccent,
@@ -498,8 +497,6 @@ function App() {
               <TodayScreen
                 subjects={subjects}
                 tasks={tasks}
-                progress={progress}
-                completedToday={completedToday}
                 availableMinutes={studyMinutes}
                 onAvailableMinutes={setStudyMinutes}
                 selectedSubject={planSubject}
@@ -534,52 +531,42 @@ function App() {
 }
 
 function TodayScreen({
-  subjects, tasks, progress, completedToday, availableMinutes, onAvailableMinutes, selectedSubject,
+  subjects, tasks, availableMinutes, onAvailableMinutes, selectedSubject,
   onSelectedSubject, plan, planLoading, onRequestPlan, onOpenLearn, onGoToWork, onGoToSubjects, onToggleTask,
 }: {
-  subjects: Subject[]; tasks: Task[]; progress: Progress | null; completedToday: number; availableMinutes: number;
+  subjects: Subject[]; tasks: Task[]; availableMinutes: number;
   onAvailableMinutes: (minutes: number) => void; selectedSubject: string; onSelectedSubject: (id: string) => void;
   plan: StudyPlan | null; planLoading: boolean; onRequestPlan: () => void;
   onOpenLearn: (subjectId: string) => void; onGoToWork: () => void; onGoToSubjects: () => void; onToggleTask: (task: Task) => void;
 }) {
-  const openTasks = tasks.filter((task) => task.status !== 'done');
-  const nextTasks = openTasks.slice(0, 3);
-  const completionRate = progress?.tasks.completionRate ?? 0;
+  const nextTasks = tasks.filter((task) => task.status !== 'done').slice(0, 2);
 
   return (
     <>
-      <section className="welcome-row">
-        <div>
-          <p className="eyebrow">TODAY'S PAGE</p>
-          <h2>Start with what’s in front of you.</h2>
-          <p className="muted-copy">A few class tasks and notes. Everything else can wait.</p>
-        </div>
-        <div className="week-pill"><span className="week-pill-icon"><Icon name="calendar" size={17} /></span><span><small>OPEN WORK</small><strong>{openTasks.length} tasks to focus on</strong></span></div>
-      </section>
+      {subjects.length === 0 && (
+        <section className="quick-start-strip today-onboarding" aria-label="How to get started">
+          <span className="quick-start-number">START HERE</span>
+          <div className="quick-start-copy"><strong>Just getting set up?</strong><p>Add a subject and one piece of work. Notes and quizzes can come later.</p></div>
+          <button className="text-action" type="button" onClick={onGoToSubjects}>Add a subject <Icon name="arrow" size={15} /></button>
+        </section>
+      )}
 
-      <section className="quick-start-strip" aria-label="How to get started">
-        <span className="quick-start-number">START HERE</span>
-        <div className="quick-start-copy"><strong>Just getting set up?</strong><p>Add a subject and one piece of work. Notes and quizzes can come later.</p></div>
-        <button className="text-action" type="button" onClick={onGoToSubjects}>Add a subject <Icon name="arrow" size={15} /></button>
-      </section>
+      <div className="today-focus-stack">
+        <section className="panel tasks-panel">
+          <div className="section-heading"><h2>Up next</h2><button type="button" className="text-action" onClick={onGoToWork}>View all work <Icon name="arrow" size={15} /></button></div>
+          {nextTasks.length === 0 ? <EmptyState title="You’re all caught up" copy="Add a task when there is something you want to remember." /> : <div className="task-list">{nextTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggleTask(task)} compact />)}</div>}
+        </section>
 
-      <section className="stats-grid" aria-label="Study overview">
-        <StatCard label="Open tasks" value={String(progress?.tasks.open ?? 0)} detail="Across your subjects" icon="check" tone="lavender" />
-        <StatCard label="Done" value={String(completedToday)} detail={`${completionRate}% of all tasks`} icon="chart" tone="mint" />
-        <StatCard label="Quiz average" value={progress?.quizAccuracy === null || progress?.quizAccuracy === undefined ? '—' : `${progress.quizAccuracy}%`} detail="From saved practice" icon="learn" tone="peach" />
-      </section>
-
-      <div className="dashboard-grid">
-        <section className="panel study-helper-panel">
+        {subjects.length > 0 && <section className="panel study-helper-panel">
           <div className="panel-heading">
             <div className="assistant-mark"><Icon name="arrow" size={21} /></div>
             <div><div className="panel-kicker">STUDY HELPER · RULE-BASED</div><h2>Need a place to start?</h2></div>
           </div>
-          <p className="panel-description">Choose how much time you have. The helper finds a task that fits and shows why.</p>
+          <p className="panel-description">Choose a time to get one task suggestion and a short reason.</p>
           <div className="planner-controls">
             <label className="field compact-field"><span>Available time</span><select value={availableMinutes} onChange={(event) => onAvailableMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option><option value={60}>1 hour</option></select></label>
             <label className="field compact-field"><span>Subject <em>(optional)</em></span><select value={selectedSubject} onChange={(event) => onSelectedSubject(event.target.value)}><option value="">Any subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
-            <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading || subjects.length === 0}>
+            <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading}>
               {planLoading ? <><span className="button-spinner" /> Checking your list…</> : <><Icon name="arrow" size={17} /> Find a next step</>}
             </button>
           </div>
@@ -589,30 +576,11 @@ function TodayScreen({
               <ul className="reason-list">{plan.rationale.map((reason) => <li key={reason}>{reason}</li>)}</ul>
               {plan.task && <button className="text-action" type="button" onClick={() => onOpenLearn(plan.task!.subjectId)}>Open learning space <Icon name="arrow" size={15} /></button>}
             </>}
-            <p className="planner-disclaimer">{plan.disclaimer} This suggestion uses your saved tasks and recent practice.</p>
+            <p className="planner-disclaimer">{plan.disclaimer}</p>
           </div>}
-          {!plan && <div className="helper-prompt"><span className="helper-prompt-icon"><Icon name="clock" size={16} /></span><span>Based on your open tasks and recent practice.</span></div>}
-        </section>
+        </section>}
 
-        <section className="panel subjects-panel">
-          <div className="section-heading"><div><p className="panel-kicker">YOUR CLASSES</p><h2>Subjects</h2></div><span className="section-count">{subjects.length}</span></div>
-          {subjects.length === 0 ? <EmptyState title="Start with a subject" copy="Add a subject to organize your work and notes." /> : <div className="subject-list">
-            {subjects.slice(0, 4).map((subject) => {
-              const open = tasks.filter((task) => task.subjectId === subject.id && task.status !== 'done').length;
-              return <button className="subject-row" type="button" key={subject.id} onClick={() => onOpenLearn(subject.id)}>
-                <span className="subject-color" style={{ backgroundColor: subject.color }} />
-                <span className="subject-row-copy"><strong>{subject.name}</strong><small>{open ? `${open} open ${open === 1 ? 'task' : 'tasks'}` : 'Ready for a study note'}</small></span>
-                <Icon name="arrow" size={17} />
-              </button>;
-            })}
-          </div>}
-        </section>
       </div>
-
-      <section className="panel tasks-panel">
-        <div className="section-heading"><div><p className="panel-kicker">A GOOD PLACE TO BEGIN</p><h2>Up next</h2></div><button type="button" className="text-action" onClick={onGoToWork}>View all work <Icon name="arrow" size={15} /></button></div>
-        {nextTasks.length === 0 ? <EmptyState title="You’re all caught up" copy="Add a task when there is something you want to remember." /> : <div className="task-list">{nextTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggleTask(task)} compact />)}</div>}
-      </section>
     </>
   );
 }

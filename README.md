@@ -18,7 +18,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs eleven React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, appearance preferences, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+`npm test` runs twelve React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise the focused Today dashboard, accessible controls, appearance preferences, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
 
 ## Data safety and local-only operation
 

@@ -164,6 +164,15 @@ describe('StudySpace user journeys', () => {
     expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();
   });
 
+  it('keeps Today focused without the three-card metrics row', async () => {
+    await renderApp();
+
+    expect(document.querySelector('.page-content .stats-grid')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Up next' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Need a place to start?' })).toBeTruthy();
+    expect(document.querySelectorAll('.today-focus-stack > .panel')).toHaveLength(2);
+  });
+
   it('switches to the read-only mentor view and persists accessible display settings', async () => {
     const user = userEvent.setup();
     await renderApp();

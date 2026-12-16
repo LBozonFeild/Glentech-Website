@@ -95,6 +95,14 @@ try {
   const response = await page.goto(baseUrl, { waitUntil: 'networkidle' });
   assert.equal(response?.status(), 200, `StudySpace did not load at ${baseUrl}`);
   await page.locator('.loading-panel').waitFor({ state: 'detached', timeout: 15_000 });
+  const todayLayout = await page.evaluate(() => ({
+    hasStatCards: Boolean(document.querySelector('.page-content .stats-grid')),
+    focusPanelCount: document.querySelectorAll('.page-content .today-focus-stack > .panel').length,
+    nextTaskCount: document.querySelectorAll('.page-content .today-focus-stack .task-row').length,
+  }));
+  assert.equal(todayLayout.hasStatCards, false, 'Today no longer starts with a row of three metric cards');
+  assert.equal(todayLayout.focusPanelCount, 2, 'Today keeps the next tasks and study helper as its only focus panels');
+  assert.ok(todayLayout.nextTaskCount <= 2, 'Today limits its task preview to two items');
   await page.evaluate(() => document.fonts.ready);
   await waitForPageAnimation();
   const motionStyle = await page.locator('.page-content').evaluate((element) => ({
@@ -111,7 +119,6 @@ try {
     const themeField = app?.querySelector('.appearance-theme-field select');
     const primaryButton = app?.querySelector('.button-primary');
     const sidebarTip = app?.querySelector('.sidebar-tip');
-    const subjectRow = app?.querySelector('.subject-row');
     const taskRow = app?.querySelector('.task-row');
     const displayPanel = app?.querySelector('.display-settings-panel');
     return {
@@ -126,7 +133,6 @@ try {
       buttonBorderBottom: primaryButton ? getComputedStyle(primaryButton).borderBottomStyle : 'missing',
       cardLines: panel ? getComputedStyle(panel, '::before').backgroundImage : 'none',
       menuCut: displayPanel ? getComputedStyle(displayPanel, '::before').clipPath : 'none',
-      subjectDivider: subjectRow ? getComputedStyle(subjectRow).borderBottomStyle : 'missing',
       taskDivider: taskRow ? getComputedStyle(taskRow).borderTopStyle : 'missing',
       taskSideBorder: taskRow ? getComputedStyle(taskRow).borderLeftStyle : 'missing',
       sidebarCut: sidebarTip ? getComputedStyle(sidebarTip, '::before').clipPath : 'none',
@@ -144,7 +150,6 @@ try {
   assert.equal(paperAppearance.buttonBorderBottom, 'dotted', 'Paper & Ink buttons keep a hand-marked underline affordance');
   assert.doesNotMatch(paperAppearance.cardLines, /repeating-linear-gradient/i, 'paper cards avoid duplicate straight ruling');
   assert.match(paperAppearance.menuCut, /polygon/i, 'the display dropdown uses a ragged paper edge');
-  assert.equal(paperAppearance.subjectDivider, 'dotted', 'list rows use a soft dotted separator');
   assert.equal(paperAppearance.taskDivider, 'dotted', 'task rows use a soft dotted separator');
   assert.equal(paperAppearance.taskSideBorder, 'none', 'dotted separators do not become outlined task boxes');
   assert.match(paperAppearance.sidebarCut, /polygon/i, 'the sidebar note is a paper scrap, not a square card');

@@ -124,6 +124,7 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .stat-copy small { color: #afaaa0; font-size: 9px; }
 
 .dashboard-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.55fr) minmax(270px, .9fr); margin-bottom: 16px; }
+.today-focus-stack { display: grid; gap: 16px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); padding: 20px; }
 .ai-panel { overflow: hidden; position: relative; }
 .ai-panel::before { background: radial-gradient(circle, rgba(213,210,255,.54), transparent 68%); content: ''; height: 220px; pointer-events: none; position: absolute; right: -70px; top: -120px; width: 300px; }
@@ -488,6 +489,7 @@ table.sr-only { left: 0; position: fixed; top: 0; }
   .planner-controls { align-items: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .planner-button { grid-column: 1/-1; }
   .dashboard-grid { gap: 12px; }
+  .today-focus-stack { gap: 12px; }
   .page-intro { min-height: 125px; padding: 18px; }
   .intro-art { height: 55px; margin-right: 2px; width: 55px; }
   .subject-grid { gap: 9px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
