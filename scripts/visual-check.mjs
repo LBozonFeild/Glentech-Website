@@ -111,7 +111,78 @@ page.on('console', (message) => {
 try {
   const response = await page.goto(baseUrl, { waitUntil: 'networkidle' });
   assert.equal(response?.status(), 200, `StudySpace did not load at ${baseUrl}`);
+  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor({ timeout: 15_000 });
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width <= 860 ? 844 : 900 });
+    await assertNoHorizontalOverflow(width, 'authentication');
+    const authLayout = await page.evaluate(() => {
+      const panel = document.querySelector('.auth-panel');
+      const story = document.querySelector('.auth-story');
+      return {
+        panelWidth: panel?.getBoundingClientRect().width ?? 0,
+        viewportWidth: window.innerWidth,
+        panelHeight: panel?.getBoundingClientRect().height ?? 0,
+        viewportHeight: window.innerHeight,
+        storyDisplay: story ? getComputedStyle(story).display : 'missing',
+      };
+    });
+    if (width > 860) {
+      const panelRatio = authLayout.panelWidth / authLayout.viewportWidth;
+      assert.ok(panelRatio >= 0.3 && panelRatio <= 0.4, `${width}px auth panel should use 30–40% of desktop width (got ${Math.round(panelRatio * 100)}%)`);
+      assert.notEqual(authLayout.storyDisplay, 'none', `${width}px desktop auth should retain its story panel`);
+    } else {
+      assert.equal(authLayout.panelWidth, authLayout.viewportWidth, `${width}px auth should fill the mobile width`);
+      assert.ok(authLayout.panelHeight >= authLayout.viewportHeight, `${width}px auth should fill the mobile viewport height`);
+      assert.equal(authLayout.storyDisplay, 'none', `${width}px mobile auth should use a single full-screen panel`);
+    }
+    if ([1440, 390].includes(width)) {
+      await page.screenshot({ path: join(screenshotDirectory, `authentication-${width}.png`), fullPage: width === 1440 });
+    }
+  }
+  console.log('Authentication: right-side desktop panel uses 30–40% width; mobile auth fills the screen');
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByRole('heading', { name: 'A fresh start.' }).waitFor();
+  assert.equal(await page.getByLabel('Your name').count(), 1, 'registration exposes the name field');
+  await page.screenshot({ path: join(screenshotDirectory, 'registration-1440.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await assertNoHorizontalOverflow(390, 'registration');
+  const registrationMobile = await page.locator('.auth-panel').evaluate((panel) => ({
+    width: panel.getBoundingClientRect().width,
+    viewport: window.innerWidth,
+    height: panel.getBoundingClientRect().height,
+    viewportHeight: window.innerHeight,
+    storyDisplay: getComputedStyle(document.querySelector('.auth-story')).display,
+  }));
+  assert.equal(registrationMobile.width, registrationMobile.viewport, 'mobile registration fills the viewport width');
+  assert.ok(registrationMobile.height >= registrationMobile.viewportHeight, 'mobile registration fills the viewport height');
+  assert.equal(registrationMobile.storyDisplay, 'none', 'mobile registration hides the desktop story panel');
+  await page.screenshot({ path: join(screenshotDirectory, 'registration-390.png'), fullPage: true });
+  await page.locator('.auth-switch button').click();
+  await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+
+  const visualEmail = 'visual-check@studyspace.test';
+  const visualPassword = 'StudySpace Visual Passphrase 2026';
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByLabel('Email address').fill(visualEmail);
+  await page.getByLabel('Password').fill(visualPassword);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.locator('.app-shell').waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined);
+  if (await page.locator('.app-shell').count() === 0) {
+    const loginError = await page.locator('.auth-error').textContent();
+    assert.match(loginError || '', /incorrect/i, 'visual-check account is created only when it does not exist');
+    await page.locator('.auth-switch button').click();
+    await page.getByLabel('Your name').fill('Visual Check Student');
+    await page.getByLabel('Email address').fill(visualEmail);
+    await page.getByLabel('Password').fill(visualPassword);
+    await page.getByRole('checkbox', { name: 'Remember me on this device' }).check();
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.locator('.app-shell').waitFor({ state: 'visible', timeout: 15_000 });
+  }
   await page.locator('.loading-panel').waitFor({ state: 'detached', timeout: 15_000 });
+  await page.getByRole('heading', { name: 'Today at the desk' }).waitFor({ timeout: 15_000 });
+  await page.locator('.study-helper-panel').waitFor({ state: 'visible', timeout: 15_000 });
   const todayLayout = await page.evaluate(() => ({
     hasStatCards: Boolean(document.querySelector('.page-content .stats-grid')),
     focusPanelCount: document.querySelectorAll('.page-content .today-focus-stack > .panel').length,
@@ -132,7 +203,7 @@ try {
     const app = document.querySelector('.app-shell');
     const sheet = app?.querySelector('.page-content');
     const panel = app?.querySelector('.panel');
-    const field = app?.querySelector('.role-switch select');
+    const field = app?.querySelector('.appearance-theme-field select');
     const themeField = app?.querySelector('.appearance-theme-field select');
     const primaryButton = app?.querySelector('.button-primary');
     const sidebarTip = app?.querySelector('.sidebar-tip');
@@ -212,26 +283,7 @@ try {
     console.log(`${width}px student view: all six screens fit and navigation labels are accessible`);
   }
 
-  await page.getByRole('combobox', { name: 'Demo role' }).selectOption('mentor');
-  await waitForPageAnimation();
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
-    assert.equal((await page.locator('main h1').textContent())?.trim(), 'Teacher / parent view');
-    assert.equal(await page.getByRole('button', { name: 'Student view', exact: true }).count(), 1, `${width}px: return navigation needs an accessible name`);
-    assert.equal(await page.getByRole('table', { name: 'Daily focus minutes for the last seven days' }).count(), 1, `${width}px: focus chart needs an accessible data table`);
-    await assertNoHorizontalOverflow(width, 'teacher/parent demo');
-
-    if ([1440, 390, 320].includes(width)) {
-      await page.screenshot({
-        path: join(screenshotDirectory, `teacher-parent-${width}.png`),
-        fullPage: width === 1440,
-      });
-    }
-    console.log(`${width}px teacher/parent demo: fits and the return control is accessible`);
-  }
-
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.getByRole('combobox', { name: 'Demo role' }).selectOption('student');
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await waitForPageAnimation();
   await page.getByText('Display', { exact: true }).click();
@@ -252,7 +304,7 @@ try {
     const alternateStyles = await page.evaluate(() => ({
       font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
       sheetCut: getComputedStyle(document.querySelector('.page-content'), '::before').clipPath,
-      fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
+      fieldBorderTop: getComputedStyle(document.querySelector('.appearance-theme-field select')).borderTopStyle,
       buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
     }));
     assert.match(alternateStyles.font, /Handlee/i, `${theme.label} uses the shared app font`);
@@ -276,7 +328,7 @@ try {
   assert.equal(await page.locator('.app-shell').evaluate((element) => element.classList.contains('access-large-text') && element.classList.contains('access-high-contrast')), true);
   const contrastAppearance = await page.evaluate(() => ({
     font: getComputedStyle(document.querySelector('.topbar h1')).fontFamily,
-    fieldBorderTop: getComputedStyle(document.querySelector('.role-switch select')).borderTopStyle,
+    fieldBorderTop: getComputedStyle(document.querySelector('.appearance-theme-field select')).borderTopStyle,
     buttonBorderTop: getComputedStyle(document.querySelector('.button-primary')).borderTopStyle,
   }));
   assert.match(contrastAppearance.font, /Handlee/i, 'high contrast retains the shared font');
@@ -293,14 +345,6 @@ try {
     console.log(`${width}px student view: theme, large text, and high contrast fit together`);
   }
 
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.getByRole('combobox', { name: 'Demo role' }).selectOption('mentor');
-  await waitForPageAnimation();
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
-    await assertNoHorizontalOverflow(width, 'teacher/parent/theme/large-text/high-contrast');
-  }
-  console.log('Teacher/parent view: alternate theme, large text, and high contrast fit at all six viewport widths');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const reducedMotionStyle = await page.evaluate(() => ({

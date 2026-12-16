@@ -1,12 +1,14 @@
 # Four-Day Work Split — Two People
 
-This plan divides the work between **Person A (Backend)** and **Person B (Frontend)** for four working days. The first MVP scaffold is now in the repository; use Day 1 to run it, agree on the API contract, and verify the baseline before splitting follow-up work. Both can use AI coding tools, but should review and test generated code and keep the final implementation explainable. Assume fictional sample data only—no real student names, passwords, or photos.
+This plan divides the work between **Person A (Backend)** and **Person B (Frontend)** for four working days. The first MVP scaffold is now in the repository; use Day 1 to run it, agree on the API contract, and verify the baseline before splitting follow-up work. Both can use AI coding tools, but should review and test generated code and keep the final implementation explainable. Use synthetic starter content and test credentials; never commit real credentials. Student passwords must be stored only as strong, salted hashes.
 
 ## Current baseline and selected target
 
 StudySpace now has a responsive React/TypeScript/Vite frontend, an Express API, local SQLite persistence, subjects/tasks/notes, checked quizzes, progress charts, an explainable study helper, weekly coaching schedules, and non-blocking task-overlap warnings. The Level 2 Grade Tracker stores weighted assessment scores, displays current weighted grades, and estimates the average needed on the remaining course weight for a chosen target.
 
-The user selected **all Level 3 stretch ideas**: student and read-only teacher/parent demo views; weekly study-habit charts; large-text and high-contrast controls; coordinated study-plan and adaptive-practice helpers; Focus Mode study-time tracking; and Hard Mode timed quizzes. Keep all records fictional and local-hosted. The remaining work is verification, usability/accessibility fixes, and accurate documentation—not reducing the agreed scope.
+The current scope includes real student registration and login, password hashing, remember-me sessions, per-student data isolation, and logout. Keep the six student study screens and existing functionality; remove teacher/parent views and roles. Retain the weekly study-habit chart, accessibility settings, explainable helpers, Focus Mode, and Hard Mode.
+
+Subject selection is restricted to the current Cambridge International O Level list in `shared/caie-olevel-subjects.json`, sourced from Cambridge's official subject index and checked on 14 December 2026. Show syllabus codes in the picker, accept no free-text subjects, and enforce the same allowlist for subject creation and renaming on the server. Do not add IGCSE or other qualification entries; archive legacy subjects outside the catalog rather than deleting their study records.
 
 ## Ownership and collaboration rules
 
@@ -75,7 +77,7 @@ The user selected **all Level 3 stretch ideas**: student and read-only teacher/p
 **Person B — Frontend**
 - Fix mobile layout, keyboard/focus behavior, readable contrast, form validation, and empty/error states.
 - Add short onboarding/help text so a new user understands the app in under a minute.
-- Verify the Grade Tracker, accessibility settings, role switch, Focus Mode, adaptive practice, and Hard Mode after the core flow is stable.
+- Verify account registration/logout, accessibility settings, Focus Mode, adaptive practice, and Hard Mode after the core flow is stable.
 
 **Together**
 - Run the app from a clean seeded state and rehearse: add/select a subject → create a task → ask what to study with a time limit → use adaptive or Hard Mode practice → log Focus time → review grades and weekly progress.
@@ -87,15 +89,15 @@ The user selected **all Level 3 stretch ideas**: student and read-only teacher/p
 
 **Required Level 2 coverage:** weighted Grade Tracker with current grades and a clearly labelled target-grade what-if estimate; backend-backed progress; accessibility checks.
 
-**Selected Level 3 stretch coverage:** multiple views/roles (read-only mentor demo), weekly habit charts, large-text/high-contrast settings, coordinated rule-based helpers, Focus Mode, and Hard Mode quizzes. These are part of the agreed target, not deferred ideas.
+**Current account/security coverage:** backend-backed student registration and login, salted password hashing, remembered sessions, per-student records, and logout. Keep weekly habit charts, large-text/high-contrast settings, rule-based helpers, Focus Mode, and Hard Mode quizzes.
 
-**Defer:** authentication, real student data, real teacher/parent accounts, chat rooms, shared documents, live video integrations, public deployment, and unnecessary external AI/API dependencies.
+**Out of scope:** teacher/parent accounts or dashboards, chat rooms, shared documents, live video integrations, public deployment, and unnecessary external AI/API dependencies.
 
 ---
 
 # Implementation Plan — Backend & Frontend
 
-This plan assumes a local, single-student demo with fictional sample data and no login or real personal information. Level 1 and Level 2 are implemented, and the current target is completion through Level 3, including every stretch idea selected by the user.
+This plan now describes a local student app with real account sessions and separate workspaces. Sample starter content remains synthetic; account credentials are protected and are not committed. The student dashboard and learning features remain in scope.
 
 ## Recommended MVP architecture
 
@@ -118,7 +120,7 @@ Provide reliable storage for subjects, tasks, notes, quiz attempts, and progress
 ## B1. Bootstrap and boundaries
 
 1. Maintain the Node/Express server, built-in SQLite connection, and seed/reset setup; keep the API contract aligned with `server/app.js`.
-2. Use a single demo profile with fictional values; do not implement registration, passwords, or real-user accounts for this hackathon MVP.
+2. Implement student registration and login with hashed passwords, secure server-backed sessions, and account-scoped study records; do not add teacher/parent roles.
 3. Put configuration in environment variables. Keep any future AI-provider key on the server, never in browser code.
 4. Add a health endpoint (`GET /api/health`) and consistent JSON error responses.
 5. Keep all browser-facing endpoints under `/api`; use the dev server's proxy or same-origin hosting in development and preview.
@@ -177,12 +179,12 @@ Do **not** return the same canned recommendation regardless of input. Add unit t
 
 ## B5. Safety, privacy, and backend quality
 
-- Use synthetic demo data only; do not collect real names, passwords, or photos.
+- Keep starter subjects/tasks synthetic; never log or store passwords in plain text, and do not collect unnecessary profile data or photos.
 - Avoid logging note text, AI prompts, or other student-entered content by default.
 - Limit request body size and validate input before storing or passing it to an AI service.
 - Do not return generated study content as guaranteed fact; the frontend must show the AI disclaimer.
-- Keep the database local/simple for the demo; no unnecessary authentication or multi-user access system.
-- The teacher/parent view is a read-only local demo role, not an authenticated account or security boundary.
+- Keep the database local/simple, but require an authenticated student session and scope every student record to its owner.
+- Do not expose teacher/parent dashboards or role switches; all study APIs require the signed-in student's session.
 - Test CRUD operations, validation, database persistence across restart, progress calculations, grade math, and both rule-based helpers.
 
 ## Backend completion checklist
@@ -251,7 +253,7 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 
 ### Personalization and persistence
 
-- Support student-entered subjects, dates, priorities, and study goals.
+- Support catalog-selected CAIE O Level subjects plus student-entered dates, priorities, and study goals.
 - Confirm that data is still present after refreshing the page.
 - Persist large-text/high-contrast preferences and an active focus timer in this browser; keep saved school work in SQLite.
 - Use browser storage only for lightweight preferences or temporary UI state; the backend remains the source of truth for saved tasks, assessments, and scores.
@@ -275,7 +277,7 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 
 ## F6. Level 3 stretch features selected by the user
 
-- **Multiple views/roles:** keep the student workflow editable; add a clearly labelled, read-only teacher/parent demo view. It is a view switch, not an account system or privacy boundary.
+- **Student account security:** registration/login, password hashing, remembered sessions, data isolation, and logout. Do not add teacher/parent views or roles.
 - **Study-habit charts:** graph the last seven days of persisted focus minutes and provide a screen-reader-friendly text/table equivalent.
 - **Accessibility controls:** offer large text and high contrast; keep semantic labels, keyboard focus, and responsive layouts.
 - **Multiple coordinated AI features:** retain the explainable study-plan helper and add the rule-based practice-focus helper. Adaptive practice uses student input or the latest missed topic to select only team-checked questions; saved results feed future recommendations.
@@ -287,7 +289,7 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 
 - [x] Level 1 screens exist for Today, Subjects, Work, and Learn.
 - [x] Grade Tracker shows current weighted grades and a target-grade estimate based on remaining course weight.
-- [x] Student and read-only mentor demo views, seven-day focus charts, large-text/high-contrast controls, Focus Mode, adaptive practice, and Hard Mode are implemented.
+- [x] Student-only screens, account registration/login, seven-day focus charts, large-text/high-contrast controls, Focus Mode, adaptive practice, and Hard Mode are implemented.
 - [x] Coaching schedules are retained and task overlaps remain warnings, not blockers.
 - [x] Add nine jsdom-based React user-journey tests for role/accessibility settings, subject/task/coaching workflows, study recommendations, grade tracking, notes/quizzes, Focus Mode, and Hard Mode.
 - [ ] Complete a visual browser walkthrough at desktop and mobile widths; a full browser engine is not installed in this environment.
@@ -308,6 +310,6 @@ These three screens satisfy the main Level 1 coverage. Keep the AI feature separ
 
 **Core:** subjects, work/deadlines, notes and reviewed quizzes, the explainable study helper, clear instructions, safe sample data, and persistence.
 
-**Selected Level 2/3 scope:** grade tracking, progress/habit charts, accessibility controls, a read-only mentor view, a coordinated practice helper, Focus Mode, and Hard Mode. Keep the first version understandable and explainable.
+**Current scope:** real student accounts, isolated student records, grade tracking, progress/habit charts, accessibility controls, a coordinated practice helper, Focus Mode, and Hard Mode. Keep the experience understandable and explainable.
 
-**Defer:** authentication, real student data, real teacher/parent accounts, chat rooms, shared documents, live video integrations, public deployment, push notifications, and unnecessary external AI/API dependencies.
+**Defer:** public deployment, push notifications, chat rooms, shared documents, live video integrations, and unnecessary external AI/API dependencies.

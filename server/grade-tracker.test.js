@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeGrades } from './grade-tracker.js';
 
-const subjects = [{ id: 'math', name: 'Mathematics' }, { id: 'science', name: 'Science' }];
+const subjects = [{ id: 'math', name: 'Mathematics (Syllabus D)' }, { id: 'biology', name: 'Biology' }];
 
 test('summarizes weighted grades and the average needed across remaining course weight', () => {
   const summaries = summarizeGrades(subjects, [
@@ -12,7 +12,7 @@ test('summarizes weighted grades and the average needed across remaining course 
 
   assert.deepEqual(summaries[0], {
     subjectId: 'math',
-    subjectName: 'Mathematics',
+    subjectName: 'Mathematics (Syllabus D)',
     assessmentCount: 2,
     currentGrade: 74,
     gradedWeight: 50,

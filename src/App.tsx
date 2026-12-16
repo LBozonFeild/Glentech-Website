@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
-import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
+import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
-type DemoRole = 'student' | 'mentor';
+type AuthMode = 'login' | 'register';
 type AppearanceTheme = 'paper' | 'bluegraph' | 'rosewood';
 interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number; token: string }
+
+const caieOLevelSubjects = caieSubjectCatalog.subjects;
 
 const appearanceThemes: Array<{ id: AppearanceTheme; label: string; accent: string }> = [
   { id: 'paper', label: 'Paper & Ink', accent: '#35614d' },
@@ -155,9 +158,15 @@ function contrastingInk(hex: string) {
   return contrastRatio(hex, '#fffdf5') >= contrastRatio(hex, '#000000') ? '#fffdf5' : '#000000';
 }
 
-function readActiveFocusTimer(): ActiveFocusTimer | null {
+function errorStatus(error: unknown) {
+  return error && typeof error === 'object' && 'status' in error
+    ? Number((error as { status?: unknown }).status) || 0
+    : 0;
+}
+
+function readActiveFocusTimer(userId: string): ActiveFocusTimer | null {
   try {
-    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-active-focus') : null;
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem(`studyspace-active-focus-${userId}`) : null;
     if (!saved) return null;
     const value = JSON.parse(saved) as Partial<ActiveFocusTimer>;
     if (typeof value.startedAt !== 'string' || !Number.isFinite(Date.parse(value.startedAt))) return null;
@@ -175,8 +184,89 @@ function readActiveFocusTimer(): ActiveFocusTimer | null {
   } catch { return null; }
 }
 
+function AuthExperience({
+  error,
+  submitting,
+  onAuthenticate,
+}: {
+  error: string;
+  submitting: boolean;
+  onAuthenticate: (input: { mode: AuthMode; name: string; email: string; password: string; rememberMe: boolean }) => void;
+}) {
+  const [mode, setMode] = useState<AuthMode>('login');
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    onAuthenticate({
+      mode,
+      name: String(data.get('name') || '').trim(),
+      email: String(data.get('email') || '').trim(),
+      password: String(data.get('password') || ''),
+      rememberMe: data.get('rememberMe') === 'on',
+    });
+  }
+
+  return (
+    <main className="auth-shell" data-theme="paper">
+      <section className="auth-story" aria-labelledby="auth-story-heading">
+        <div className="auth-story-topline">
+          <span className="auth-brand-mark"><Icon name="learn" size={21} /></span>
+          <span className="auth-brand-name">study<span>space</span></span>
+        </div>
+        <div className="auth-story-copy">
+          <p className="auth-eyebrow">A LITTLE SPACE TO THINK</p>
+          <h1 id="auth-story-heading">Bring your learning back to one place.</h1>
+          <p>Keep the work in front of you, the notes you want to remember, and the progress you have made—all in your own study space.</p>
+        </div>
+        <div className="auth-story-note" aria-hidden="true">
+          <span className="auth-note-date">A NOTE TO SELF</span>
+          <span className="auth-note-rule" />
+          <strong>Start with one thing.<br />The rest can wait.</strong>
+          <span className="auth-note-doodle">✳</span>
+        </div>
+        <span className="auth-story-footer">A calm desk for the work ahead.</span>
+      </section>
+
+      <section className="auth-panel" aria-labelledby="auth-heading">
+        <div className="auth-mobile-brand">
+          <span className="auth-brand-mark"><Icon name="learn" size={20} /></span>
+          <span className="auth-brand-name">study<span>space</span></span>
+        </div>
+        <div className="auth-panel-content">
+          <p className="auth-eyebrow">{mode === 'login' ? 'YOUR DESK IS READY' : 'MAKE YOUR SPACE YOURS'}</p>
+          <h2 id="auth-heading">{mode === 'login' ? 'Welcome back.' : 'A fresh start.'}</h2>
+          <p className="auth-intro">{mode === 'login' ? 'Sign in to pick up where you left off.' : 'Create your student account to keep your work together.'}</p>
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <form className="auth-form" onSubmit={submit}>
+            {mode === 'register' && <label className="auth-field"><span>Your name</span><input name="name" type="text" autoComplete="name" maxLength={60} placeholder="How should we address you?" required disabled={submitting} /></label>}
+            <label className="auth-field"><span>Email address</span><input name="email" type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" required disabled={submitting} /></label>
+            <label className="auth-field"><span>Password</span><input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 10 : undefined} maxLength={128} placeholder={mode === 'register' ? 'At least 10 characters' : 'Enter your password'} required disabled={submitting} /></label>
+            <label className="auth-remember"><input name="rememberMe" type="checkbox" disabled={submitting} /><span>Remember me on this device</span></label>
+            <button className="auth-submit" type="submit" disabled={submitting}>
+              {submitting ? 'One moment…' : mode === 'login' ? 'Sign in' : 'Create account'}
+              {!submitting && <Icon name="arrow" size={18} />}
+            </button>
+          </form>
+          <p className="auth-switch">
+            {mode === 'login' ? 'New to StudySpace?' : 'Already have an account?'}{' '}
+            <button type="button" disabled={submitting} onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+              {mode === 'login' ? 'Create an account' : 'Sign in'}
+            </button>
+          </p>
+          <p className="auth-privacy">Your account is private. Your password is stored as a secure hash, never as plain text.</p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [coachingSessions, setCoachingSessions] = useState<CoachingSession[]>([]);
@@ -194,16 +284,45 @@ function App() {
   const [planSubject, setPlanSubject] = useState('');
   const [filterSubject, setFilterSubject] = useState('all');
   const [learnSubject, setLearnSubject] = useState('');
-  const [demoRole, setDemoRole] = useState<DemoRole>('student');
   const [largeText, setLargeText] = useState(() => readDisplayPreference('studyspace-large-text'));
   const [highContrast, setHighContrast] = useState(() => readDisplayPreference('studyspace-high-contrast'));
   const [appearanceTheme, setAppearanceTheme] = useState<AppearanceTheme>(readAppearanceTheme);
   const [customAccent, setCustomAccent] = useState(readCustomAccent);
-  const [activeFocus, setActiveFocus] = useState<ActiveFocusTimer | null>(readActiveFocusTimer);
+  const [activeFocus, setActiveFocus] = useState<ActiveFocusTimer | null>(null);
   const [focusNow, setFocusNow] = useState(Date.now());
   const [marginNoteOpen, setMarginNoteOpen] = useState(false);
   const homeTapCount = useRef(0);
   const homeTapTimeout = useRef<number | null>(null);
+
+  const clearStudentWorkspace = useCallback(() => {
+    setSubjects([]);
+    setTasks([]);
+    setCoachingSessions([]);
+    setFocusSessions([]);
+    setGrades([]);
+    setNotes([]);
+    setAttempts([]);
+    setProgress(null);
+    setActiveFocus(null);
+    setPlan(null);
+    setPlanLoading(false);
+    setPlanSubject('');
+    setLearnSubject('');
+    setFilterSubject('all');
+    setNotice('');
+    setError('');
+    setMarginNoteOpen(false);
+    setLoading(true);
+  }, []);
+
+  const handleUnauthorized = useCallback((requestError: unknown) => {
+    if (errorStatus(requestError) !== 401) return false;
+    clearStudentWorkspace();
+    setAuthUser(null);
+    setAuthChecked(true);
+    setAuthError('Your session expired. Sign in again.');
+    return true;
+  }, [clearStudentWorkspace]);
 
   const loadData = useCallback(async (showLoading = true): Promise<boolean> => {
     if (showLoading) setLoading(true);
@@ -222,16 +341,81 @@ function App() {
       setError('');
       return true;
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Could not load your study space.');
+      if (!handleUnauthorized(loadError)) {
+        setError(loadError instanceof Error ? loadError.message : 'Could not load your study space.');
+      }
       return false;
     } finally {
       if (showLoading) setLoading(false);
     }
+  }, [handleUnauthorized]);
+
+  const getGradeSummary = useCallback(async (targetGrade: number) => {
+    try {
+      return await api.gradeSummary(targetGrade);
+    } catch (summaryError) {
+      handleUnauthorized(summaryError);
+      throw summaryError;
+    }
+  }, [handleUnauthorized]);
+
+  async function authenticate(input: { mode: AuthMode; name: string; email: string; password: string; rememberMe: boolean }) {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const result = input.mode === 'register'
+        ? await api.register({ name: input.name, email: input.email, password: input.password, rememberMe: input.rememberMe })
+        : await api.login({ email: input.email, password: input.password, rememberMe: input.rememberMe });
+      clearStudentWorkspace();
+      setScreen('today');
+      setAuthUser(result.user);
+      setAuthChecked(true);
+    } catch (authenticationError) {
+      setAuthError(authenticationError instanceof Error ? authenticationError.message : 'Could not sign in. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function logout() {
+    setAuthBusy(true);
+    try {
+      await api.logout();
+      if (authUser) {
+        try { window.localStorage.removeItem(`studyspace-active-focus-${authUser.id}`); } catch { /* Optional local focus state. */ }
+      }
+      setAuthUser(null);
+      setAuthChecked(true);
+      setAuthError('');
+      clearStudentWorkspace();
+    } catch (logoutError) {
+      setError(logoutError instanceof Error ? logoutError.message : 'Could not sign out. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let current = true;
+    api.currentUser().then(({ user }) => {
+      if (!current) return;
+      setAuthUser(user);
+      setAuthChecked(true);
+      setAuthError('');
+    }).catch((sessionError: unknown) => {
+      if (!current) return;
+      setAuthUser(null);
+      setAuthChecked(true);
+      if (errorStatus(sessionError) !== 401) {
+        setAuthError(sessionError instanceof Error ? sessionError.message : 'Could not connect to StudySpace. Try again.');
+      }
+    });
+    return () => { current = false; };
   }, []);
 
-  const getGradeSummary = useCallback((targetGrade: number) => api.gradeSummary(targetGrade), []);
-
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    if (authUser) void loadData();
+  }, [authUser?.id, loadData]);
   useEffect(() => () => {
     if (homeTapTimeout.current !== null) window.clearTimeout(homeTapTimeout.current);
   }, []);
@@ -251,11 +435,17 @@ function App() {
     } catch { /* Theme preferences are optional. */ }
   }, [customAccent]);
   useEffect(() => {
+    if (authUser) setActiveFocus(readActiveFocusTimer(authUser.id));
+    else setActiveFocus(null);
+  }, [authUser?.id]);
+  useEffect(() => {
+    if (!authUser) return;
+    const storageKey = `studyspace-active-focus-${authUser.id}`;
     try {
-      if (activeFocus) window.localStorage.setItem('studyspace-active-focus', JSON.stringify(activeFocus));
-      else window.localStorage.removeItem('studyspace-active-focus');
+      if (activeFocus) window.localStorage.setItem(storageKey, JSON.stringify(activeFocus));
+      else window.localStorage.removeItem(storageKey);
     } catch { /* Focus timing still works if storage is unavailable. */ }
-  }, [activeFocus]);
+  }, [activeFocus, authUser?.id]);
   useEffect(() => {
     setFocusNow(Date.now());
     if (!activeFocus) return undefined;
@@ -296,7 +486,9 @@ function App() {
       setNotice(successMessage);
       return result;
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'That action did not work. Please try again.');
+      if (!handleUnauthorized(actionError)) {
+        setError(actionError instanceof Error ? actionError.message : 'That action did not work. Please try again.');
+      }
       throw actionError;
     }
   }
@@ -313,7 +505,9 @@ function App() {
       });
       setPlan(result);
     } catch (planError) {
-      setError(planError instanceof Error ? planError.message : 'Could not make a study suggestion.');
+      if (!handleUnauthorized(planError)) {
+        setError(planError instanceof Error ? planError.message : 'Could not make a study suggestion.');
+      }
     } finally {
       setPlanLoading(false);
     }
@@ -356,7 +550,9 @@ function App() {
       const session = await api.startFocusSession({ subjectId: input.subjectId, taskId: input.taskId });
       setActiveFocus({ ...input, startedAt: session.startedAt, token: session.token });
     } catch (startError) {
-      setError(startError instanceof Error ? startError.message : 'Could not start a focus session. Try again.');
+      if (!handleUnauthorized(startError)) {
+        setError(startError instanceof Error ? startError.message : 'Could not start a focus session. Try again.');
+      }
     }
   }
 
@@ -402,7 +598,12 @@ function App() {
   }
 
   async function requestPracticeFocus(input: { subjectId: string; topic?: string }) {
-    return api.practiceFocus(input);
+    try {
+      return await api.practiceFocus(input);
+    } catch (practiceError) {
+      handleUnauthorized(practiceError);
+      throw practiceError;
+    }
   }
 
   const page = pageCopy[screen];
@@ -414,6 +615,9 @@ function App() {
     '--user-accent-on': contrastingInk(activeAccent),
     '--user-accent-text': readableAccent(activeAccent),
   } as CSSProperties;
+
+  if (!authChecked) return <main className="auth-checking" aria-live="polite"><span className="spinner" /><p>Checking your study space…</p></main>;
+  if (!authUser) return <AuthExperience error={authError} submitting={authBusy} onAuthenticate={authenticate} />;
 
   return (
     <div
@@ -427,9 +631,9 @@ function App() {
           <span className="brand-name">study<span>space</span></span>
         </button>
 
-        <div className="nav-label">{demoRole === 'student' ? 'STUDY MENU' : 'DEMO VIEW'}</div>
-        <nav className={`nav-list ${demoRole === 'mentor' ? 'mentor-nav-list' : ''}`}>
-          {demoRole === 'student' ? screens.map((item) => (
+        <div className="nav-label">STUDY MENU</div>
+        <nav className="nav-list">
+          {screens.map((item) => (
             <button
               className={`nav-item ${screen === item.id ? 'active' : ''}`}
               key={item.id}
@@ -442,7 +646,7 @@ function App() {
               <span>{item.label}</span>
               {item.id === 'work' && activeTasks.length > 0 && <span className="nav-count">{activeTasks.length}</span>}
             </button>
-          )) : <button className="nav-item active" type="button" aria-label="Student view" onClick={() => setDemoRole('student')}><Icon name="home" size={19} /><span>Student view</span></button>}
+          ))}
         </nav>
 
         <div className="sidebar-spacer" />
@@ -452,22 +656,21 @@ function App() {
           <p>If your focus wanders, pause. You can come back to one question.</p>
         </div>
         <div className="sidebar-profile">
-          <div className="avatar">S</div>
-          <div><strong>{demoRole === 'student' ? 'Sample student' : 'Teacher / parent'}</strong><span>Fictional demo view</span></div>
-          <span className="profile-dot" aria-label="Demo profile" />
+          <div className="avatar" aria-hidden="true">{authUser.name.slice(0, 1).toUpperCase()}</div>
+          <div><strong>{authUser.name}</strong><span>{authUser.email}</span></div>
+          <span className="profile-dot" aria-label="Signed in" />
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <div className="topbar-copy" key={demoRole === 'mentor' ? 'mentor' : screen}>
+          <div className="topbar-copy" key={screen}>
             <p className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
-            <h1>{demoRole === 'mentor' ? 'Teacher / parent view' : page.title}</h1>
-            <p className="topbar-subtitle">{demoRole === 'mentor' ? 'A read-only look at the sample student’s study progress.' : page.subtitle}</p>
+            <h1>{page.title}</h1>
+            <p className="topbar-subtitle">{page.subtitle}</p>
           </div>
           <div className="topbar-actions">
-            {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => { setDemoRole('student'); setScreen('focus'); }}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
-            <label className="field role-switch"><span className="sr-only">Demo role</span><select aria-label="Demo role" value={demoRole} onChange={(event) => setDemoRole(event.target.value as DemoRole)}><option value="student">Student view</option><option value="mentor">Teacher / parent view</option></select></label>
+            {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => setScreen('focus')}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
             <details className="display-settings">
               <summary className="button button-quiet button-small">Display</summary>
               <div className="display-settings-panel">
@@ -479,7 +682,10 @@ function App() {
                 <p>Appearance is saved in this browser.</p>
               </div>
             </details>
-            <div className="topbar-badge"><span className="status-dot" /> Fictional demo data</div>
+            <div className="topbar-badge"><span className="status-dot" /> Private student space</div>
+            <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
+              {authBusy ? 'Signing out…' : 'Sign out'}
+            </button>
           </div>
         </header>
 
@@ -489,10 +695,7 @@ function App() {
         {loading ? (
           <section className="loading-panel" aria-live="polite"><span className="spinner" /><p>Getting your study space ready…</p></section>
         ) : (
-          <div className="page-content" key={demoRole === 'mentor' ? 'mentor' : screen}>
-            {demoRole === 'mentor' ? (
-              <MentorScreen progress={progress} tasks={tasks} attempts={attempts} subjects={subjects} focusSessions={focusSessions} />
-            ) : <>
+          <div className="page-content" key={screen}>
             {screen === 'today' && (
               <TodayScreen
                 subjects={subjects}
@@ -515,7 +718,6 @@ function App() {
             {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
             {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
-            </>}
           </div>
         )}
 
@@ -592,6 +794,9 @@ function StatCard({ label, value, detail, icon, tone }: { label: string; value: 
 function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string }) => Promise<void>; onOpenWork: (id: string) => void }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const availableSubjects = caieOLevelSubjects.filter((option) => (
+    !subjects.some((subject) => subject.name.toLocaleLowerCase() === option.name.toLocaleLowerCase())
+  ));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -599,7 +804,7 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
     const data = new FormData(form);
     const name = String(data.get('name') || '').trim();
     const color = String(data.get('color') || '#35614d');
-    if (!name) { setFormError('Add a subject name first.'); return; }
+    if (!name) { setFormError('Choose a CAIE O Level subject first.'); return; }
     setSaving(true);
     setFormError('');
     try {
@@ -618,10 +823,15 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
       <section className="panel form-panel">
         <div className="section-heading"><div><p className="panel-kicker">QUICK SETUP</p><h2>Add a subject</h2></div></div>
         <form className="inline-form subject-form" onSubmit={(event) => void submit(event)}>
-          <label className="field"><span>Subject name</span><input name="name" placeholder="e.g. Mathematics" maxLength={60} required /></label>
+          <label className="field"><span>CAIE O Level subject</span><select name="name" aria-label="CAIE O Level subject" defaultValue="" required disabled={saving || availableSubjects.length === 0}>
+            <option value="" disabled>Choose a subject</option>
+            {availableSubjects.map((subject) => <option value={subject.name} key={subject.code}>{subject.name} · {subject.code}</option>)}
+          </select></label>
           <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#35614d" aria-label="Subject color" /></label>
-          <button className="button button-primary" type="submit" disabled={saving}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
+          <button className="button button-primary" type="submit" disabled={saving || availableSubjects.length === 0}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
+        <p className="form-hint">Choose only a Cambridge O Level subject; the syllabus code is shown for clarity. IGCSE and other qualifications are not included.</p>
+        {availableSubjects.length === 0 && <p className="form-hint">Every subject in the CAIE O Level list is already in your workspace.</p>}
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
       <section className="subject-grid" aria-label="Your subjects">
@@ -856,22 +1066,22 @@ function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: ()
 interface QuizQuestion { topic: string; prompt: string; options: string[]; answer: string; explanation: string }
 
 const reviewedQuizzes: Record<string, QuizQuestion[]> = {
-  Mathematics: [
+  'Mathematics (Syllabus D)': [
     { topic: 'Two-step equations', prompt: 'Solve: 2x + 4 = 12', options: ['x = 2', 'x = 4', 'x = 8'], answer: 'x = 4', explanation: 'Subtract 4 from both sides to get 2x = 8, then divide by 2.' },
     { topic: 'Fractions', prompt: 'Which fraction is equal to one half?', options: ['2/4', '2/3', '1/3'], answer: '2/4', explanation: 'Two fourths simplifies to one half when the numerator and denominator are divided by 2.' },
   ],
-  Science: [
+  Biology: [
     { topic: 'Cell parts', prompt: 'Which cell part controls what enters and leaves the cell?', options: ['Cell membrane', 'Cell wall', 'Chloroplast'], answer: 'Cell membrane', explanation: 'The cell membrane regulates what moves into and out of the cell.' },
     { topic: 'Photosynthesis', prompt: 'Which plant-cell structures capture light for photosynthesis?', options: ['Chloroplasts', 'Ribosomes', 'Vacuoles'], answer: 'Chloroplasts', explanation: 'Chloroplasts contain chlorophyll, which absorbs light energy for photosynthesis.' },
   ],
 };
 
 const hardReviewedQuizzes: Record<string, QuizQuestion[]> = {
-  Mathematics: [
+  'Mathematics (Syllabus D)': [
     { topic: 'Two-step equations', prompt: 'Solve: 3(2x − 1) = 21', options: ['x = 3', 'x = 4', 'x = 12'], answer: 'x = 4', explanation: 'Expand to 6x − 3 = 21, add 3 to get 6x = 24, then divide by 6.' },
     { topic: 'Fractions', prompt: 'Calculate 3/4 + 5/6.', options: ['19/12', '8/10', '11/12'], answer: '19/12', explanation: 'Use denominator 12: 3/4 = 9/12 and 5/6 = 10/12, so the sum is 19/12 (1 7/12).' },
   ],
-  Science: [
+  Biology: [
     { topic: 'Cell parts', prompt: 'A cell is making many proteins. Which structure assembles amino acids into proteins?', options: ['Ribosome', 'Nucleus', 'Cell membrane'], answer: 'Ribosome', explanation: 'Ribosomes join amino acids to build proteins.' },
     { topic: 'Photosynthesis', prompt: 'A plant has enough light and water but little CO₂. Which input most likely limits glucose production?', options: ['Carbon dioxide', 'Oxygen', 'Chlorophyll'], answer: 'Carbon dioxide', explanation: 'Carbon dioxide is a reactant in photosynthesis, so a shortage can limit glucose production.' },
   ],
@@ -984,7 +1194,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
       setTimeExpired(false);
       if (selectedQuestions.length === 0) {
         const topics = [...new Set(questionBank.map((question) => question.topic))].join(', ');
-        setQuizError(`No team-checked ${hardMode ? 'hard-mode ' : ''}questions match “${selection.focusTopic}”. Try one of these topics: ${topics || 'Math or Science'}.`);
+        setQuizError(`No team-checked ${hardMode ? 'hard-mode ' : ''}questions match “${selection.focusTopic}”. Try one of these topics: ${topics || 'Mathematics or Biology'}.`);
       }
     } catch (error) {
       setQuizError(error instanceof Error ? error.message : 'Could not choose a practice focus.');
@@ -1086,33 +1296,6 @@ function StudyHabitChart({ week }: { week: Array<{ date: string; minutes: number
       </div>)}</div>
       <table className="sr-only"><caption>Daily focus minutes for the last seven days</caption><thead><tr><th scope="col">Day</th><th scope="col">Minutes</th></tr></thead><tbody>{week.map((day) => <tr key={day.date}><th scope="row">{formatPlannedDate(day.date)}</th><td>{day.minutes}</td></tr>)}</tbody></table>
     </figure>
-  );
-}
-
-function MentorScreen({ progress, tasks, attempts, subjects, focusSessions }: {
-  progress: Progress | null; tasks: Task[]; attempts: QuizAttempt[]; subjects: Subject[]; focusSessions: FocusSession[];
-}) {
-  const openTasks = tasks.filter((task) => task.status !== 'done').slice(0, 4);
-  const weeklyMinutes = progress?.focus.week.reduce((total, day) => total + day.minutes, 0) ?? 0;
-  return (
-    <>
-      <section className="page-intro mentor-intro"><div><p className="eyebrow">READ-ONLY SAMPLE VIEW</p><h2>Support the student’s next step.</h2><p className="muted-copy">Review workload, recent learning, and logged focus time without changing the student’s records.</p></div><div className="intro-art intro-art-lavender"><Icon name="chart" size={35} /></div></section>
-      <section className="stats-grid">
-        <StatCard label="Open tasks" value={String(progress?.tasks.open ?? 0)} detail={`Across ${subjects.length} sample subjects`} icon="check" tone="lavender" />
-        <StatCard label="Focus last 7 days" value={formatDuration(weeklyMinutes)} detail={`${progress?.focus.sessionCount ?? 0} sessions logged overall`} icon="chart" tone="mint" />
-        <StatCard label="Quiz accuracy" value={progress?.quizAccuracy === null || progress?.quizAccuracy === undefined ? '—' : `${progress.quizAccuracy}%`} detail={`${attempts.length} saved practice results`} icon="learn" tone="peach" />
-      </section>
-      <div className="dashboard-grid mentor-grid">
-        <section className="panel mentor-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus time · last 7 days</h2></div></div><StudyHabitChart week={progress?.focus.week ?? []} /></section>
-        <section className="panel mentor-sessions-panel"><div className="section-heading"><div><p className="panel-kicker">RECENT FOCUS</p><h2>Logged sessions</h2></div></div>
-          {focusSessions.length === 0 ? <EmptyState title="No sessions logged yet" copy="The student can use Focus mode to record actual study time." /> : <div className="focus-history-list">{focusSessions.slice(0, 4).map((session) => <article className="focus-history-row" key={session.id}><span className="focus-history-icon"><Icon name="clock" size={16} /></span><div><strong>{session.taskTitle || session.subjectName || 'Independent study'}</strong><span>{formatDate(session.startedAt, { month: 'short', day: 'numeric' })}</span></div><b>{formatDuration(session.minutesStudied)}</b></article>)}</div>}
-        </section>
-      </div>
-      <section className="panel mentor-work-panel"><div className="section-heading"><div><p className="panel-kicker">UP NEXT</p><h2>Work to check in on</h2></div><span className="section-count">{openTasks.length}</span></div>
-        {openTasks.length === 0 ? <EmptyState title="No open tasks" copy="There is no current work to review." /> : <div className="mentor-task-list">{openTasks.map((task) => <article className="mentor-task-row" key={task.id}><span className="subject-dot" style={{ backgroundColor: task.subjectColor }} /><div><strong>{task.title}</strong><span>{task.subjectName} · {dueLabel(task.dueAt)}</span></div><span className={`priority priority-${task.priority}`}>{task.priority}</span></article>)}</div>}
-      </section>
-      <p className="projection-note"><Icon name="chart" size={16} /> This teacher/parent view is a demo role only. All records are fictional sample data; there are no real accounts.</p>
-    </>
   );
 }
 
@@ -1291,7 +1474,7 @@ function ProgressScreen({ progress, attempts, subjects, grades, onCreateGrade, o
       <section className="panel study-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus minutes · last 7 days</h2></div></div>
         {weeklyFocusMinutes === 0 ? <EmptyState title="No focus time logged in the last seven days" copy="Use Focus mode to track a real study session; your chart will update here." /> : <StudyHabitChart week={progress?.focus.week ?? []} />}
       </section>
-      <p className="projection-note"><Icon name="chart" size={16} /> These numbers come from tasks, quiz results, and focus sessions saved in this fictional sample workspace. They are not grades or predictions.</p>
+      <p className="projection-note"><Icon name="chart" size={16} /> These numbers come from the work saved in your account. Estimates are not grades or predictions.</p>
     </>
   );
 }

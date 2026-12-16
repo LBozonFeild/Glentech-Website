@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import {
+  clearSessionCookie,
+  hashPassword,
+  hashSessionToken,
+  newSessionToken,
+  readSessionCookie,
+  sessionCookie,
+  verifyPassword,
+} from './auth.js';
+import { seedDemoData } from './database.js';
 import { choosePracticeFocus } from './practice-focus.js';
 import { summarizeGrades } from './grade-tracker.js';
 import { recommendStudyPlan } from './study-plan.js';
+import caieSubjectCatalog from '../shared/caie-olevel-subjects.json' with { type: 'json' };
 
 class InputError extends Error {}
 class HttpError extends Error {
@@ -20,16 +31,19 @@ const MAX_GRADES = 2000;
 const MAX_QUIZ_ATTEMPTS = 5000;
 const MAX_COACHING = 200;
 const MAX_ACTIVE_FOCUS = 50;
+const STANDARD_SESSION_MS = 12 * 60 * 60 * 1000;
+const REMEMBERED_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const caieSubjectNames = new Map(caieSubjectCatalog.subjects.map(({ name }) => [name.toLocaleLowerCase(), name]));
 
 // In-memory fixed-window rate limiter keyed by client address. Only mutating
 // requests are throttled; reads are left unlimited so normal browsing never trips it.
 // Disabled under test so the backend test suite is deterministic.
 const rateWindows = new Map();
-function rateLimit(maxPerMinute) {
+function rateLimit(maxPerMinute, scope = 'api') {
   return (request, _response, next) => {
     if (process.env.NODE_ENV === 'test') return next();
     if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return next();
-    const key = request.ip || request.socket?.remoteAddress || 'unknown';
+    const key = `${scope}:${request.ip || request.socket?.remoteAddress || 'unknown'}`;
     const windowStart = Date.now() - 60_000;
     const hits = (rateWindows.get(key) || []).filter((time) => time > windowStart);
     rateWindows.set(key, hits);
@@ -45,13 +59,25 @@ function rateLimit(maxPerMinute) {
 // cannot be forged by the client (the browser only holds an opaque token).
 const activeFocusSessions = new Map();
 
-function countRows(db, table) {
-  return db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c;
+function countRows(db, table, userId) {
+  const queries = {
+    subjects: 'SELECT COUNT(*) AS c FROM subjects WHERE user_id = ? AND archived = 0',
+    tasks: 'SELECT COUNT(*) AS c FROM tasks t JOIN subjects s ON s.id = t.subject_id WHERE s.user_id = ? AND s.archived = 0',
+    notes: 'SELECT COUNT(*) AS c FROM notes n JOIN subjects s ON s.id = n.subject_id WHERE s.user_id = ? AND s.archived = 0',
+    grades: 'SELECT COUNT(*) AS c FROM grade_items g JOIN subjects s ON s.id = g.subject_id WHERE s.user_id = ? AND s.archived = 0',
+    quiz_attempts: 'SELECT COUNT(*) AS c FROM quiz_attempts q JOIN subjects s ON s.id = q.subject_id WHERE s.user_id = ? AND s.archived = 0',
+    coaching_sessions: 'SELECT COUNT(*) AS c FROM coaching_sessions WHERE user_id = ?',
+  };
+  const query = queries[table];
+  if (!query) throw new Error(`Unknown user-owned table: ${table}`);
+  return db.prepare(query).get(userId).c;
 }
 
 function statusMessage(status) {
   return ({
     400: 'Bad request',
+    401: 'Sign in required',
+    403: 'Forbidden',
     404: 'Not found',
     409: 'Conflict',
     413: 'Payload too large',
@@ -95,6 +121,13 @@ function requiredText(value, label, maxLength = 120) {
   const text = value.trim();
   if (text.length > maxLength) throw new InputError(`${label} must be ${maxLength} characters or fewer.`);
   return text;
+}
+
+function caieSubjectName(value) {
+  const name = requiredText(value, 'Subject', 60);
+  const canonicalName = caieSubjectNames.get(name.toLocaleLowerCase());
+  if (!canonicalName) throw new InputError('Choose a subject from the CAIE O Level subject list.');
+  return canonicalName;
 }
 
 function optionalText(value, label, maxLength = 500) {
@@ -195,21 +228,25 @@ function plannedSlot(dateValue, timeValue, estimatedMinutes) {
   return { plannedDate, plannedStartMinute };
 }
 
-function getSubject(db, id) {
-  return db.prepare('SELECT id, name, color, exam_date AS examDate, weekly_goal_minutes AS weeklyGoalMinutes, archived FROM subjects WHERE id = ?').get(id);
+function getSubject(db, id, userId, includeArchived = false) {
+  const archivedFilter = includeArchived ? '' : ' AND archived = 0';
+  return db.prepare(`
+    SELECT id, name, color, exam_date AS examDate, weekly_goal_minutes AS weeklyGoalMinutes, archived
+      FROM subjects WHERE id = ? AND user_id = ?${archivedFilter}
+  `).get(id, userId);
 }
 
-function coachingConflicts(db, task) {
+function coachingConflicts(db, task, userId) {
   if (!task.plannedDate || task.plannedStartMinute === null || task.plannedStartMinute === undefined) return [];
   const dayOfWeek = new Date(`${task.plannedDate}T00:00:00.000Z`).getUTCDay();
   const taskEndMinute = task.plannedStartMinute + task.estimatedMinutes;
   return db.prepare(`
-    SELECT c.id, c.subject_id AS subjectId, s.name AS subjectName, c.title,
+    SELECT c.id, CASE WHEN s.id IS NOT NULL THEN c.subject_id ELSE NULL END AS subjectId, s.name AS subjectName, c.title,
            c.day_of_week AS dayOfWeek, c.start_minute AS startMinute, c.end_minute AS endMinute
-      FROM coaching_sessions c LEFT JOIN subjects s ON s.id = c.subject_id
-     WHERE c.day_of_week = ? AND c.start_minute < ? AND c.end_minute > ?
+      FROM coaching_sessions c LEFT JOIN subjects s ON s.id = c.subject_id AND s.archived = 0
+     WHERE c.user_id = ? AND c.day_of_week = ? AND c.start_minute < ? AND c.end_minute > ?
      ORDER BY c.start_minute
-  `).all(dayOfWeek, taskEndMinute, task.plannedStartMinute).map((session) => ({
+  `).all(userId, dayOfWeek, taskEndMinute, task.plannedStartMinute).map((session) => ({
     id: session.id,
     subjectId: session.subjectId,
     subjectName: session.subjectName,
@@ -220,23 +257,24 @@ function coachingConflicts(db, task) {
   }));
 }
 
-function asTask(db, row) {
+function asTask(db, row, userId) {
   if (!row) return row;
   const task = {
     ...row,
     plannedStartTime: minuteToTime(row.plannedStartMinute),
   };
   delete task.plannedStartMinute;
-  return { ...task, coachingConflicts: coachingConflicts(db, row) };
+  return { ...task, coachingConflicts: coachingConflicts(db, row, userId) };
 }
 
-function listCoachingSessions(db) {
+function listCoachingSessions(db, userId) {
   return db.prepare(`
-    SELECT c.id, c.subject_id AS subjectId, s.name AS subjectName, c.title,
+    SELECT c.id, CASE WHEN s.id IS NOT NULL THEN c.subject_id ELSE NULL END AS subjectId, s.name AS subjectName, c.title,
            c.day_of_week AS dayOfWeek, c.start_minute AS startMinute, c.end_minute AS endMinute
-      FROM coaching_sessions c LEFT JOIN subjects s ON s.id = c.subject_id
+      FROM coaching_sessions c LEFT JOIN subjects s ON s.id = c.subject_id AND s.archived = 0
+     WHERE c.user_id = ?
      ORDER BY c.day_of_week, c.start_minute
-  `).all().map((session) => ({
+  `).all(userId).map((session) => ({
     id: session.id,
     subjectId: session.subjectId,
     subjectName: session.subjectName,
@@ -247,20 +285,21 @@ function listCoachingSessions(db) {
   }));
 }
 
-function listFocusSessions(db) {
+function listFocusSessions(db, userId) {
   return db.prepare(`
     SELECT f.id, f.subject_id AS subjectId, s.name AS subjectName,
            f.task_id AS taskId, t.title AS taskTitle, f.minutes_studied AS minutesStudied,
            f.started_at AS startedAt, f.ended_at AS endedAt
       FROM focus_sessions f
-      LEFT JOIN subjects s ON s.id = f.subject_id
-      LEFT JOIN tasks t ON t.id = f.task_id
+      LEFT JOIN subjects s ON s.id = f.subject_id AND s.archived = 0
+      LEFT JOIN tasks t ON t.id = f.task_id AND EXISTS (SELECT 1 FROM subjects ts WHERE ts.id = t.subject_id AND ts.user_id = f.user_id AND ts.archived = 0)
+     WHERE f.user_id = ? AND (f.subject_id IS NULL OR s.id IS NOT NULL)
      ORDER BY f.started_at DESC
      LIMIT 50
-  `).all();
+  `).all(userId);
 }
 
-function focusProgress(db, now = new Date()) {
+function focusProgress(db, userId, now = new Date()) {
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const weekStart = new Date(today);
   weekStart.setUTCDate(weekStart.getUTCDate() - 6);
@@ -269,14 +308,17 @@ function focusProgress(db, now = new Date()) {
   const rows = db.prepare(`
     SELECT date(started_at) AS date, SUM(minutes_studied) AS minutes
       FROM focus_sessions
-     WHERE started_at >= ? AND started_at < ?
+     WHERE user_id = ? AND started_at >= ? AND started_at < ?
+       AND (subject_id IS NULL OR subject_id IN (SELECT id FROM subjects WHERE user_id = ? AND archived = 0))
      GROUP BY date(started_at)
-  `).all(weekStart.toISOString(), weekEnd.toISOString());
+  `).all(userId, weekStart.toISOString(), weekEnd.toISOString(), userId);
   const minutesByDate = new Map(rows.map((row) => [row.date, row.minutes]));
   const totals = db.prepare(`
-    SELECT COUNT(*) AS sessionCount, COALESCE(SUM(minutes_studied), 0) AS totalMinutes
+      SELECT COUNT(*) AS sessionCount, COALESCE(SUM(minutes_studied), 0) AS totalMinutes
       FROM focus_sessions
-  `).get();
+     WHERE user_id = ?
+       AND (subject_id IS NULL OR subject_id IN (SELECT id FROM subjects WHERE user_id = ? AND archived = 0))
+  `).get(userId, userId);
 
   return {
     sessionCount: totals.sessionCount,
@@ -290,14 +332,14 @@ function focusProgress(db, now = new Date()) {
   };
 }
 
-function listTasks(db, { subjectId, status } = {}) {
+function listTasks(db, { subjectId, status, userId } = {}) {
   let query = `
     SELECT t.id, t.subject_id AS subjectId, s.name AS subjectName, s.color AS subjectColor, t.title, t.type,
            t.due_at AS dueAt, t.planned_date AS plannedDate, t.planned_start_minute AS plannedStartMinute,
            t.priority, t.estimated_minutes AS estimatedMinutes, t.status, t.notes, t.created_at AS createdAt
       FROM tasks t JOIN subjects s ON s.id = t.subject_id
-     WHERE 1 = 1`;
-  const values = [];
+     WHERE s.user_id = ? AND s.archived = 0`;
+  const values = [userId];
   if (subjectId) {
     query += ' AND t.subject_id = ?';
     values.push(subjectId);
@@ -307,73 +349,135 @@ function listTasks(db, { subjectId, status } = {}) {
     values.push(status);
   }
   query += ' ORDER BY t.due_at IS NULL, t.due_at ASC, t.created_at DESC';
-  return db.prepare(query).all(...values).map((row) => asTask(db, row));
+  return db.prepare(query).all(...values).map((row) => asTask(db, row, userId));
 }
 
-function findTask(db, id) {
+function findTask(db, id, userId) {
   const row = db.prepare(`
     SELECT t.id, t.subject_id AS subjectId, s.name AS subjectName, s.color AS subjectColor, t.title, t.type,
            t.due_at AS dueAt, t.planned_date AS plannedDate, t.planned_start_minute AS plannedStartMinute,
            t.priority, t.estimated_minutes AS estimatedMinutes, t.status, t.notes, t.created_at AS createdAt
       FROM tasks t JOIN subjects s ON s.id = t.subject_id
-     WHERE t.id = ?
-  `).get(id);
-  return asTask(db, row);
+     WHERE t.id = ? AND s.user_id = ? AND s.archived = 0
+  `).get(id, userId);
+  return asTask(db, row, userId);
 }
 
-function listNotes(db, subjectId) {
+function listNotes(db, subjectId, userId) {
   let query = `
     SELECT n.id, n.subject_id AS subjectId, s.name AS subjectName, n.title, n.body,
            n.tags, n.favorite, n.updated_at AS updatedAt
-      FROM notes n JOIN subjects s ON s.id = n.subject_id`;
-  const values = [];
+      FROM notes n JOIN subjects s ON s.id = n.subject_id
+     WHERE s.user_id = ? AND s.archived = 0`;
+  const values = [userId];
   if (subjectId) {
-    query += ' WHERE n.subject_id = ?';
+    query += ' AND n.subject_id = ?';
     values.push(subjectId);
   }
   query += ' ORDER BY n.favorite DESC, n.updated_at DESC';
   return db.prepare(query).all(...values);
 }
 
-function listAttempts(db, subjectId) {
+function listAttempts(db, subjectId, userId) {
   let query = `
-    SELECT id, subject_id AS subjectId, topic, score, total_questions AS totalQuestions,
-           missed_topics AS missedTopics, created_at AS createdAt
-      FROM quiz_attempts`;
-  const values = [];
+    SELECT q.id, q.subject_id AS subjectId, q.topic, q.score, q.total_questions AS totalQuestions,
+           q.missed_topics AS missedTopics, q.created_at AS createdAt
+      FROM quiz_attempts q JOIN subjects s ON s.id = q.subject_id
+     WHERE s.user_id = ? AND s.archived = 0`;
+  const values = [userId];
   if (subjectId) {
-    query += ' WHERE subject_id = ?';
+    query += ' AND q.subject_id = ?';
     values.push(subjectId);
   }
-  query += ' ORDER BY created_at DESC';
+  query += ' ORDER BY q.created_at DESC';
   return db.prepare(query).all(...values);
 }
 
-function listGrades(db, subjectId) {
+function listGrades(db, subjectId, userId) {
   let query = `
     SELECT g.id, g.subject_id AS subjectId, s.name AS subjectName, g.title, g.score, g.weight,
            g.assessment_date AS assessmentDate, g.created_at AS createdAt
-      FROM grade_items g JOIN subjects s ON s.id = g.subject_id`;
-  const values = [];
+      FROM grade_items g JOIN subjects s ON s.id = g.subject_id
+     WHERE s.user_id = ? AND s.archived = 0`;
+  const values = [userId];
   if (subjectId) {
-    query += ' WHERE g.subject_id = ?';
+    query += ' AND g.subject_id = ?';
     values.push(subjectId);
   }
   query += ' ORDER BY g.assessment_date DESC, g.created_at DESC';
   return db.prepare(query).all(...values);
 }
 
-function validateGradeWeight(db, subjectId, weight, excludeId = null) {
+function validateGradeWeight(db, subjectId, weight, userId, excludeId = null) {
   const existing = db.prepare(`
-    SELECT COALESCE(SUM(weight), 0) AS total
-      FROM grade_items
-     WHERE subject_id = ? AND (? IS NULL OR id != ?)
-  `).get(subjectId, excludeId, excludeId).total;
+    SELECT COALESCE(SUM(g.weight), 0) AS total
+      FROM grade_items g JOIN subjects s ON s.id = g.subject_id
+     WHERE g.subject_id = ? AND s.user_id = ? AND s.archived = 0 AND (? IS NULL OR g.id != ?)
+  `).get(subjectId, userId, excludeId, excludeId).total;
   const total = Math.round((Number(existing) + weight + Number.EPSILON) * 10) / 10;
   if (total > 100) {
     const available = Math.max(0, Math.round((100 - Number(existing) + Number.EPSILON) * 10) / 10);
     throw new InputError(`Assessment weights for this subject cannot add up to more than 100%. ${available}% remains.`);
   }
+}
+
+function normalizedEmail(value) {
+  if (typeof value !== 'string') throw new InputError('Enter a valid email address.');
+  const email = value.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new InputError('Enter a valid email address.');
+  }
+  return email;
+}
+
+function registrationPassword(value) {
+  if (typeof value !== 'string' || value.length < 10) throw new InputError('Use a password with at least 10 characters.');
+  if (value.length > 128) throw new InputError('Password must be 128 characters or fewer.');
+  return value;
+}
+
+function loginPassword(value) {
+  if (typeof value !== 'string' || value.length < 1) throw new InputError('Enter your password.');
+  if (value.length > 128) throw new InputError('Password must be 128 characters or fewer.');
+  return value;
+}
+
+function authenticatedUser(db, optional = false) {
+  return (request, response, next) => {
+    const token = readSessionCookie(request.headers.cookie);
+    if (!token || token.length > 128) {
+      if (optional) return response.json({ user: null });
+      response.setHeader('Set-Cookie', clearSessionCookie(request));
+      return response.status(401).json({ error: 'Sign in to continue.' });
+    }
+    const tokenHash = hashSessionToken(token);
+    const session = db.prepare(`
+      SELECT s.user_id AS userId, s.expires_at AS expiresAt,
+             u.name, u.email
+        FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?
+    `).get(tokenHash);
+    if (!session || Date.parse(session.expiresAt) <= Date.now()) {
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      response.setHeader('Set-Cookie', clearSessionCookie(request));
+      if (optional) return response.json({ user: null });
+      return response.status(401).json({ error: 'Your session has expired. Sign in again.' });
+    }
+    request.user = { id: session.userId, name: session.name, email: session.email };
+    request.sessionTokenHash = tokenHash;
+    next();
+  };
+}
+
+function createSession(db, request, response, userId, rememberMe) {
+  const lifetime = rememberMe ? REMEMBERED_SESSION_MS : STANDARD_SESSION_MS;
+  const token = newSessionToken();
+  const expiresAt = new Date(Date.now() + lifetime).toISOString();
+  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run(hashSessionToken(token), userId, expiresAt);
+  const maxAge = rememberMe ? Math.floor(lifetime / 1000) : undefined;
+  response.setHeader('Set-Cookie', sessionCookie(request, token, maxAge));
+  return expiresAt;
 }
 
 export function createApp(db) {
@@ -382,29 +486,110 @@ export function createApp(db) {
   app.use(rateLimit(200));
 
   app.get('/api/health', (_request, response) => response.json({ status: 'ok' }));
+  app.use('/api/auth/login', rateLimit(10, 'auth-login'));
+  app.use('/api/auth/register', rateLimit(5, 'auth-register'));
 
-  app.get('/api/subjects', (_request, response) => {
+  app.post('/api/auth/register', async (request, response, next) => {
+    let transactionOpen = false;
+    try {
+      const body = request.body ?? {};
+      const name = requiredText(body.name, 'Your name', 60);
+      const email = normalizedEmail(body.email);
+      const password = registrationPassword(body.password);
+      const rememberMe = body.rememberMe === true;
+      if (body.rememberMe !== undefined && typeof body.rememberMe !== 'boolean') throw new InputError('Remember me must be true or false.');
+      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+        return response.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+      }
+      const passwordHash = await hashPassword(password);
+      db.exec('BEGIN IMMEDIATE;');
+      transactionOpen = true;
+      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+        throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
+      }
+      const id = randomUUID();
+      db.prepare('INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)')
+        .run(id, name, email, passwordHash);
+      seedDemoData(db, id);
+      const expiresAt = createSession(db, request, response, id, rememberMe);
+      db.exec('COMMIT;');
+      transactionOpen = false;
+      response.status(201).json({ user: { id, name, email }, expiresAt });
+    } catch (error) {
+      if (transactionOpen) {
+        try { db.exec('ROLLBACK;'); } catch { /* The database has already rolled back. */ }
+      }
+      if (error instanceof HttpError && error.status === 409) {
+        return response.status(409).json({ error: error.message });
+      }
+      if (error.code === 'ERR_SQLITE_ERROR' && /unique/i.test(error.message)) {
+        return response.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+      }
+      next(error);
+    }
+  });
+
+  app.post('/api/auth/login', async (request, response, next) => {
+    try {
+      const body = request.body ?? {};
+      const email = normalizedEmail(body.email);
+      const password = loginPassword(body.password);
+      const rememberMe = body.rememberMe === true;
+      if (body.rememberMe !== undefined && typeof body.rememberMe !== 'boolean') throw new InputError('Remember me must be true or false.');
+      const user = db.prepare('SELECT id, name, email, password_hash AS passwordHash FROM users WHERE email = ?').get(email);
+      const passwordMatches = await verifyPassword(password, user?.passwordHash);
+      if (!user || !passwordMatches) return response.status(401).json({ error: 'Email or password is incorrect.' });
+      db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date().toISOString());
+      const expiresAt = createSession(db, request, response, user.id, rememberMe);
+      response.json({ user: { id: user.id, name: user.name, email: user.email }, expiresAt });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  const requireAuth = authenticatedUser(db);
+  const optionalAuth = authenticatedUser(db, true);
+  app.get('/api/auth/me', optionalAuth, (request, response) => response.json({ user: request.user ?? null }));
+  app.post('/api/auth/logout', (request, response) => {
+    const token = readSessionCookie(request.headers.cookie);
+    if (token && token.length <= 128) {
+      const tokenHash = hashSessionToken(token);
+      const session = db.prepare('SELECT user_id AS userId FROM sessions WHERE token_hash = ?').get(tokenHash);
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      if (session) {
+        for (const [focusToken, focusSession] of activeFocusSessions) {
+          if (focusSession.userId === session.userId) activeFocusSessions.delete(focusToken);
+        }
+      }
+    }
+    response.setHeader('Set-Cookie', clearSessionCookie(request));
+    response.status(204).end();
+  });
+
+  app.use('/api', requireAuth);
+
+  app.get('/api/subjects', (request, response) => {
     const subjects = db.prepare(`
       SELECT id, name, color, exam_date AS examDate, weekly_goal_minutes AS weeklyGoalMinutes,
              archived, created_at AS createdAt
-        FROM subjects WHERE archived = 0 ORDER BY name
-    `).all();
+        FROM subjects WHERE user_id = ? AND archived = 0 ORDER BY name
+    `).all(request.user.id);
     response.json(subjects);
   });
 
   app.post('/api/subjects', (request, response, next) => {
     try {
-      if (countRows(db, 'subjects') >= MAX_SUBJECTS) throw new HttpError(400, 'Subject limit reached. Remove one before adding another.');
-      const name = requiredText(request.body?.name, 'Subject name', 60);
+      if (countRows(db, 'subjects', request.user.id) >= MAX_SUBJECTS) throw new HttpError(400, 'Subject limit reached. Remove one before adding another.');
+      const name = caieSubjectName(request.body?.name);
       const color = colorValue(request.body?.color);
       const examDate = optionalDate(request.body?.examDate, 'Exam date');
       const weeklyGoalMinutes = boundedInteger(request.body?.weeklyGoalMinutes, 'Weekly goal', 0, 2400, 0);
       const id = randomUUID();
       db.prepare(`
-        INSERT INTO subjects (id, name, color, exam_date, weekly_goal_minutes)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(id, name, color, examDate, weeklyGoalMinutes);
-      response.status(201).json(getSubject(db, id));
+        INSERT INTO subjects (id, user_id, name, color, exam_date, weekly_goal_minutes)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(id, request.user.id, name, color, examDate, weeklyGoalMinutes);
+      response.status(201).json(getSubject(db, id, request.user.id));
     } catch (error) {
       if (error.code === 'ERR_SQLITE_ERROR' && /unique/i.test(error.message)) {
         response.status(409).json({ error: 'A subject with that name already exists.' });
@@ -416,12 +601,12 @@ export function createApp(db) {
 
   app.patch('/api/subjects/:id', (request, response, next) => {
     try {
-      const current = getSubject(db, request.params.id);
+      const current = getSubject(db, request.params.id, request.user.id);
       if (!current) return response.status(404).json({ error: 'Subject not found.' });
       const body = request.body ?? {};
       const updates = [];
       const values = [];
-      if ('name' in body) { updates.push('name = ?'); values.push(requiredText(body.name, 'Subject name', 60)); }
+      if ('name' in body) { updates.push('name = ?'); values.push(caieSubjectName(body.name)); }
       if ('color' in body) { updates.push('color = ?'); values.push(colorValue(body.color)); }
       if ('examDate' in body) { updates.push('exam_date = ?'); values.push(optionalDate(body.examDate, 'Exam date')); }
       if ('weeklyGoalMinutes' in body) { updates.push('weekly_goal_minutes = ?'); values.push(boundedInteger(body.weeklyGoalMinutes, 'Weekly goal', 0, 2400, 0)); }
@@ -431,9 +616,9 @@ export function createApp(db) {
         values.push(body.archived ? 1 : 0);
       }
       if (updates.length === 0) throw new InputError('Provide at least one subject field to update.');
-      values.push(request.params.id);
-      db.prepare(`UPDATE subjects SET ${updates.join(', ')} WHERE id = ?`).run(...values);
-      response.json(getSubject(db, request.params.id));
+      values.push(request.params.id, request.user.id);
+      db.prepare(`UPDATE subjects SET ${updates.join(', ')} WHERE id = ? AND user_id = ?`).run(...values);
+      response.json(getSubject(db, request.params.id, request.user.id, true));
     } catch (error) {
       if (error instanceof InputError) return next(error);
       if (error.code === 'ERR_SQLITE_ERROR' && /unique/i.test(error.message)) {
@@ -445,6 +630,7 @@ export function createApp(db) {
   });
 
   app.delete('/api/subjects/:id', (request, response) => {
+    if (!getSubject(db, request.params.id, request.user.id)) return response.status(404).json({ error: 'Subject not found.' });
     const dependent = db.prepare(`
       SELECT (
         (SELECT COUNT(*) FROM tasks WHERE subject_id = ?) +
@@ -458,24 +644,24 @@ export function createApp(db) {
         error: 'Remove this subject’s tasks, notes, quizzes, and grades first — deleting it would erase that work.',
       });
     }
-    const result = db.prepare('DELETE FROM subjects WHERE id = ?').run(request.params.id);
+    const result = db.prepare('DELETE FROM subjects WHERE id = ? AND user_id = ?').run(request.params.id, request.user.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Subject not found.' });
     response.status(204).end();
   });
 
-  app.get('/api/coaching-sessions', (_request, response) => {
-    response.json(listCoachingSessions(db));
+  app.get('/api/coaching-sessions', (request, response) => {
+    response.json(listCoachingSessions(db, request.user.id));
   });
 
   app.post('/api/coaching-sessions', (request, response, next) => {
     try {
-      if (countRows(db, 'coaching_sessions') >= MAX_COACHING) throw new HttpError(400, 'Coaching-time limit reached. Remove one before adding another.');
+      if (countRows(db, 'coaching_sessions', request.user.id) >= MAX_COACHING) throw new HttpError(400, 'Coaching-time limit reached. Remove one before adding another.');
       const body = request.body ?? {};
       const title = requiredText(body.title, 'Coaching session name', 80);
       const subjectId = body.subjectId === undefined || body.subjectId === null || body.subjectId === ''
         ? null
         : requiredText(body.subjectId, 'Subject', 80);
-      if (subjectId && !getSubject(db, subjectId)) throw new InputError('Choose an existing subject or leave it unassigned.');
+      if (subjectId && !getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject or leave it unassigned.');
       if (body.dayOfWeek === undefined || body.dayOfWeek === null || body.dayOfWeek === '') {
         throw new InputError('Choose a day for the coaching session.');
       }
@@ -485,28 +671,29 @@ export function createApp(db) {
       if (endMinute <= startMinute) throw new InputError('Coaching end time must be after its start time.');
       const id = randomUUID();
       db.prepare(`
-        INSERT INTO coaching_sessions (id, subject_id, title, day_of_week, start_minute, end_minute)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(id, subjectId, title, dayOfWeek, startMinute, endMinute);
-      response.status(201).json(listCoachingSessions(db).find((session) => session.id === id));
+        INSERT INTO coaching_sessions (id, user_id, subject_id, title, day_of_week, start_minute, end_minute)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, request.user.id, subjectId, title, dayOfWeek, startMinute, endMinute);
+      response.status(201).json(listCoachingSessions(db, request.user.id).find((session) => session.id === id));
     } catch (error) {
       next(error);
     }
   });
 
   app.delete('/api/coaching-sessions/:id', (request, response) => {
-    const result = db.prepare('DELETE FROM coaching_sessions WHERE id = ?').run(request.params.id);
+    const result = db.prepare('DELETE FROM coaching_sessions WHERE id = ? AND user_id = ?').run(request.params.id, request.user.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Coaching session not found.' });
     response.status(204).end();
   });
 
-  app.get('/api/focus-sessions', (_request, response) => {
-    response.json(listFocusSessions(db));
+  app.get('/api/focus-sessions', (request, response) => {
+    response.json(listFocusSessions(db, request.user.id));
   });
 
   app.post('/api/focus-sessions/start', (request, response, next) => {
     try {
-      if (activeFocusSessions.size >= MAX_ACTIVE_FOCUS) {
+      const userFocusCount = Array.from(activeFocusSessions.values()).filter((session) => session.userId === request.user.id).length;
+      if (userFocusCount >= MAX_ACTIVE_FOCUS) {
         throw new HttpError(429, 'Too many active focus sessions. Finish or discard one before starting another.');
       }
       const body = request.body ?? {};
@@ -516,17 +703,21 @@ export function createApp(db) {
       const taskId = body.taskId === undefined || body.taskId === null || body.taskId === ''
         ? null
         : requiredText(body.taskId, 'Task', 80);
-      if (subjectId && !getSubject(db, subjectId)) throw new InputError('Choose an existing subject or leave it unassigned.');
+      if (subjectId && !getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject or leave it unassigned.');
       let task = null;
       if (taskId) {
-        task = db.prepare('SELECT id, subject_id AS subjectId FROM tasks WHERE id = ?').get(taskId);
+        task = db.prepare(`
+          SELECT t.id, t.subject_id AS subjectId
+            FROM tasks t JOIN subjects s ON s.id = t.subject_id
+           WHERE t.id = ? AND s.user_id = ? AND s.archived = 0
+        `).get(taskId, request.user.id);
         if (!task) throw new InputError('Choose an existing task or leave it unassigned.');
         if (subjectId && subjectId !== task.subjectId) throw new InputError('The selected task must belong to the selected subject.');
         subjectId ??= task.subjectId;
       }
       const token = randomUUID();
       const startedAt = Date.now();
-      activeFocusSessions.set(token, { subjectId, taskId, startedAt });
+      activeFocusSessions.set(token, { userId: request.user.id, subjectId, taskId, startedAt });
       response.status(201).json({ token, startedAt: new Date(startedAt).toISOString() });
     } catch (error) {
       next(error);
@@ -541,6 +732,9 @@ export function createApp(db) {
         throw new HttpError(400, 'This focus session is no longer active. Start a new session to log your time.');
       }
       const session = activeFocusSessions.get(token);
+      if (session.userId !== request.user.id) {
+        throw new HttpError(400, 'This focus session is no longer active. Start a new session to log your time.');
+      }
       activeFocusSessions.delete(token);
       const elapsedMilliseconds = Date.now() - session.startedAt;
       if (elapsedMilliseconds < 60_000) {
@@ -552,10 +746,10 @@ export function createApp(db) {
       }
       const id = randomUUID();
       db.prepare(`
-        INSERT INTO focus_sessions (id, subject_id, task_id, minutes_studied, started_at, ended_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(id, session.subjectId, session.taskId, minutesStudied, new Date(session.startedAt).toISOString(), new Date().toISOString());
-      response.status(201).json(listFocusSessions(db).find((s) => s.id === id));
+        INSERT INTO focus_sessions (id, user_id, subject_id, task_id, minutes_studied, started_at, ended_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, request.user.id, session.subjectId, session.taskId, minutesStudied, new Date(session.startedAt).toISOString(), new Date().toISOString());
+      response.status(201).json(listFocusSessions(db, request.user.id).find((s) => s.id === id));
     } catch (error) {
       next(error);
     }
@@ -565,7 +759,7 @@ export function createApp(db) {
     try {
       const subjectId = typeof request.query.subjectId === 'string' ? request.query.subjectId : undefined;
       const status = typeof request.query.status === 'string' ? taskStatus(request.query.status) : undefined;
-      response.json(listTasks(db, { subjectId, status }));
+      response.json(listTasks(db, { subjectId, status, userId: request.user.id }));
     } catch (error) {
       next(error);
     }
@@ -573,11 +767,11 @@ export function createApp(db) {
 
   app.post('/api/tasks', (request, response, next) => {
     try {
-      if (countRows(db, 'tasks') >= MAX_TASKS) throw new HttpError(400, 'Task limit reached. Remove some work before adding more.');
+      if (countRows(db, 'tasks', request.user.id) >= MAX_TASKS) throw new HttpError(400, 'Task limit reached. Remove some work before adding more.');
       const body = request.body ?? {};
       const title = requiredText(body.title, 'Task title', 100);
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
-      if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const type = taskType(body.type);
       const dueAt = optionalDate(body.dueAt, 'Due date');
       const priority = priorityValue(body.priority);
@@ -590,7 +784,7 @@ export function createApp(db) {
         INSERT INTO tasks (id, subject_id, title, type, due_at, planned_date, planned_start_minute, priority, estimated_minutes, status, notes)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(id, subjectId, title, type, dueAt, slot.plannedDate, slot.plannedStartMinute, priority, estimatedMinutes, status, notes);
-      response.status(201).json(findTask(db, id));
+      response.status(201).json(findTask(db, id, request.user.id));
     } catch (error) {
       next(error);
     }
@@ -598,7 +792,7 @@ export function createApp(db) {
 
   app.patch('/api/tasks/:id', (request, response, next) => {
     try {
-      const current = findTask(db, request.params.id);
+      const current = findTask(db, request.params.id, request.user.id);
       if (!current) return response.status(404).json({ error: 'Task not found.' });
       const body = request.body ?? {};
       const updates = [];
@@ -606,7 +800,7 @@ export function createApp(db) {
       if ('title' in body) { updates.push('title = ?'); values.push(requiredText(body.title, 'Task title', 100)); }
       if ('subjectId' in body) {
         const subjectId = requiredText(body.subjectId, 'Subject', 80);
-        if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+        if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
         updates.push('subject_id = ?'); values.push(subjectId);
       }
       if ('type' in body) { updates.push('type = ?'); values.push(taskType(body.type)); }
@@ -628,38 +822,38 @@ export function createApp(db) {
       if ('status' in body) { updates.push('status = ?'); values.push(taskStatus(body.status)); }
       if ('notes' in body) { updates.push('notes = ?'); values.push(optionalText(body.notes, 'Task notes', 1000)); }
       if (updates.length === 0) throw new InputError('Provide at least one task field to update.');
-      values.push(request.params.id);
-      db.prepare(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`).run(...values);
-      response.json(findTask(db, request.params.id));
+      values.push(request.params.id, request.user.id);
+      db.prepare(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ? AND EXISTS (SELECT 1 FROM subjects s WHERE s.id = tasks.subject_id AND s.user_id = ? AND s.archived = 0)`).run(...values);
+      response.json(findTask(db, request.params.id, request.user.id));
     } catch (error) {
       next(error);
     }
   });
 
   app.delete('/api/tasks/:id', (request, response) => {
-    const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(request.params.id);
+    const result = db.prepare('DELETE FROM tasks WHERE id = ? AND EXISTS (SELECT 1 FROM subjects s WHERE s.id = tasks.subject_id AND s.user_id = ? AND s.archived = 0)').run(request.params.id, request.user.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Task not found.' });
     response.status(204).end();
   });
 
   app.get('/api/notes', (request, response) => {
     const subjectId = typeof request.query.subjectId === 'string' ? request.query.subjectId : undefined;
-    response.json(listNotes(db, subjectId));
+    response.json(listNotes(db, subjectId, request.user.id));
   });
 
   app.post('/api/notes', (request, response, next) => {
     try {
-      if (countRows(db, 'notes') >= MAX_NOTES) throw new HttpError(400, 'Note limit reached. Remove some notes before adding more.');
+      if (countRows(db, 'notes', request.user.id) >= MAX_NOTES) throw new HttpError(400, 'Note limit reached. Remove some notes before adding more.');
       const body = request.body ?? {};
       const title = requiredText(body.title, 'Note title', 100);
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
-      if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const noteBody = requiredText(body.body, 'Note text', 12000);
       const tags = optionalText(body.tags, 'Tags', 250);
       const id = randomUUID();
       db.prepare('INSERT INTO notes (id, subject_id, title, body, tags) VALUES (?, ?, ?, ?, ?)')
         .run(id, subjectId, title, noteBody, tags);
-      response.status(201).json(listNotes(db).find((note) => note.id === id));
+      response.status(201).json(listNotes(db, undefined, request.user.id).find((note) => note.id === id));
     } catch (error) {
       next(error);
     }
@@ -667,7 +861,11 @@ export function createApp(db) {
 
   app.patch('/api/notes/:id', (request, response, next) => {
     try {
-      const current = db.prepare('SELECT id, subject_id AS subjectId FROM notes WHERE id = ?').get(request.params.id);
+      const current = db.prepare(`
+        SELECT n.id, n.subject_id AS subjectId
+          FROM notes n JOIN subjects s ON s.id = n.subject_id
+         WHERE n.id = ? AND s.user_id = ? AND s.archived = 0
+      `).get(request.params.id, request.user.id);
       if (!current) return response.status(404).json({ error: 'Note not found.' });
       const body = request.body ?? {};
       const updates = [];
@@ -676,7 +874,7 @@ export function createApp(db) {
       if ('body' in body) { updates.push('body = ?'); values.push(requiredText(body.body, 'Note text', 12000)); }
       if ('subjectId' in body) {
         const subjectId = requiredText(body.subjectId, 'Subject', 80);
-        if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+        if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
         updates.push('subject_id = ?'); values.push(subjectId);
       }
       if ('tags' in body) { updates.push('tags = ?'); values.push(optionalText(body.tags, 'Tags', 250)); }
@@ -686,31 +884,31 @@ export function createApp(db) {
       }
       if (updates.length === 0) throw new InputError('Provide at least one note field to update.');
       updates.push('updated_at = CURRENT_TIMESTAMP');
-      values.push(request.params.id);
-      db.prepare(`UPDATE notes SET ${updates.join(', ')} WHERE id = ?`).run(...values);
-      response.json(listNotes(db).find((note) => note.id === request.params.id));
+      values.push(request.params.id, request.user.id);
+      db.prepare(`UPDATE notes SET ${updates.join(', ')} WHERE id = ? AND EXISTS (SELECT 1 FROM subjects s WHERE s.id = notes.subject_id AND s.user_id = ? AND s.archived = 0)`).run(...values);
+      response.json(listNotes(db, undefined, request.user.id).find((note) => note.id === request.params.id));
     } catch (error) {
       next(error);
     }
   });
 
   app.delete('/api/notes/:id', (request, response) => {
-    const result = db.prepare('DELETE FROM notes WHERE id = ?').run(request.params.id);
+    const result = db.prepare('DELETE FROM notes WHERE id = ? AND EXISTS (SELECT 1 FROM subjects s WHERE s.id = notes.subject_id AND s.user_id = ? AND s.archived = 0)').run(request.params.id, request.user.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Note not found.' });
     response.status(204).end();
   });
 
   app.get('/api/quiz-attempts', (request, response) => {
     const subjectId = typeof request.query.subjectId === 'string' ? request.query.subjectId : undefined;
-    response.json(listAttempts(db, subjectId));
+    response.json(listAttempts(db, subjectId, request.user.id));
   });
 
   app.post('/api/quiz-attempts', (request, response, next) => {
     try {
-      if (countRows(db, 'quiz_attempts') >= MAX_QUIZ_ATTEMPTS) throw new HttpError(400, 'Quiz-attempt limit reached. Remove some practice results before saving more.');
+      if (countRows(db, 'quiz_attempts', request.user.id) >= MAX_QUIZ_ATTEMPTS) throw new HttpError(400, 'Quiz-attempt limit reached. Remove some practice results before saving more.');
       const body = request.body ?? {};
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
-      if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const topic = optionalText(body.topic, 'Topic', 100);
       const totalQuestions = boundedInteger(body.totalQuestions, 'Total questions', 1, 100, 1);
       const score = boundedInteger(body.score, 'Score', 0, totalQuestions, 0);
@@ -720,7 +918,7 @@ export function createApp(db) {
         INSERT INTO quiz_attempts (id, subject_id, topic, score, total_questions, missed_topics)
         VALUES (?, ?, ?, ?, ?, ?)
       `).run(id, subjectId, topic, score, totalQuestions, missedTopics);
-      response.status(201).json(listAttempts(db, subjectId).find((attempt) => attempt.id === id));
+      response.status(201).json(listAttempts(db, subjectId, request.user.id).find((attempt) => attempt.id === id));
     } catch (error) {
       next(error);
     }
@@ -728,26 +926,26 @@ export function createApp(db) {
 
   app.get('/api/grades', (request, response) => {
     const subjectId = typeof request.query.subjectId === 'string' ? request.query.subjectId : undefined;
-    response.json(listGrades(db, subjectId));
+    response.json(listGrades(db, subjectId, request.user.id));
   });
 
   app.post('/api/grades', (request, response, next) => {
     try {
-      if (countRows(db, 'grade_items') >= MAX_GRADES) throw new HttpError(400, 'Grade limit reached. Remove an assessment before adding another.');
+      if (countRows(db, 'grades', request.user.id) >= MAX_GRADES) throw new HttpError(400, 'Grade limit reached. Remove an assessment before adding another.');
       const body = request.body ?? {};
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
-      if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const title = requiredText(body.title, 'Assessment name', 100);
       const score = boundedNumber(body.score, 'Score', 0, 100);
       const weight = boundedNumber(body.weight, 'Weight', 0.1, 100);
       const assessmentDate = dateOnlyValue(body.assessmentDate, 'Assessment date');
-      validateGradeWeight(db, subjectId, weight);
+      validateGradeWeight(db, subjectId, weight, request.user.id);
       const id = randomUUID();
       db.prepare(`
         INSERT INTO grade_items (id, subject_id, title, score, weight, assessment_date)
         VALUES (?, ?, ?, ?, ?, ?)
       `).run(id, subjectId, title, score, weight, assessmentDate);
-      response.status(201).json(listGrades(db, subjectId).find((grade) => grade.id === id));
+      response.status(201).json(listGrades(db, subjectId, request.user.id).find((grade) => grade.id === id));
     } catch (error) {
       next(error);
     }
@@ -755,13 +953,17 @@ export function createApp(db) {
 
   app.patch('/api/grades/:id', (request, response, next) => {
     try {
-      const current = db.prepare('SELECT id, subject_id AS subjectId, score, weight FROM grade_items WHERE id = ?').get(request.params.id);
+      const current = db.prepare(`
+        SELECT g.id, g.subject_id AS subjectId, g.score, g.weight
+          FROM grade_items g JOIN subjects s ON s.id = g.subject_id
+         WHERE g.id = ? AND s.user_id = ? AND s.archived = 0
+      `).get(request.params.id, request.user.id);
       if (!current) return response.status(404).json({ error: 'Grade item not found.' });
       const body = request.body ?? {};
       const updates = [];
       const values = [];
       const subjectId = 'subjectId' in body ? requiredText(body.subjectId, 'Subject', 80) : current.subjectId;
-      if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const score = 'score' in body ? boundedNumber(body.score, 'Score', 0, 100) : current.score;
       const weight = 'weight' in body ? boundedNumber(body.weight, 'Weight', 0.1, 100) : current.weight;
       if ('title' in body) { updates.push('title = ?'); values.push(requiredText(body.title, 'Assessment name', 100)); }
@@ -770,17 +972,17 @@ export function createApp(db) {
       if ('assessmentDate' in body) { updates.push('assessment_date = ?'); values.push(dateOnlyValue(body.assessmentDate, 'Assessment date')); }
       if ('subjectId' in body) { updates.push('subject_id = ?'); values.push(subjectId); }
       if (updates.length === 0) throw new InputError('Provide at least one assessment field to update.');
-      validateGradeWeight(db, subjectId, weight, request.params.id);
-      values.push(request.params.id);
-      db.prepare(`UPDATE grade_items SET ${updates.join(', ')} WHERE id = ?`).run(...values);
-      response.json(listGrades(db, subjectId).find((grade) => grade.id === request.params.id));
+      validateGradeWeight(db, subjectId, weight, request.user.id, request.params.id);
+      values.push(request.params.id, request.user.id);
+      db.prepare(`UPDATE grade_items SET ${updates.join(', ')} WHERE id = ? AND EXISTS (SELECT 1 FROM subjects s WHERE s.id = grade_items.subject_id AND s.user_id = ? AND s.archived = 0)`).run(...values);
+      response.json(listGrades(db, subjectId, request.user.id).find((grade) => grade.id === request.params.id));
     } catch (error) {
       next(error);
     }
   });
 
   app.delete('/api/grades/:id', (request, response) => {
-    const result = db.prepare('DELETE FROM grade_items WHERE id = ?').run(request.params.id);
+    const result = db.prepare('DELETE FROM grade_items WHERE id = ? AND EXISTS (SELECT 1 FROM subjects s WHERE s.id = grade_items.subject_id AND s.user_id = ? AND s.archived = 0)').run(request.params.id, request.user.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Grade item not found.' });
     response.status(204).end();
   });
@@ -788,22 +990,27 @@ export function createApp(db) {
   app.get('/api/grade-summary', (request, response, next) => {
     try {
       const targetGrade = boundedNumber(request.query.targetGrade, 'Target grade', 0, 100, 80);
-      const subjects = db.prepare('SELECT id, name FROM subjects WHERE archived = 0 ORDER BY name').all();
-      response.json(summarizeGrades(subjects, listGrades(db), targetGrade));
+      const subjects = db.prepare('SELECT id, name FROM subjects WHERE user_id = ? AND archived = 0 ORDER BY name').all(request.user.id);
+      response.json(summarizeGrades(subjects, listGrades(db, undefined, request.user.id), targetGrade));
     } catch (error) {
       next(error);
     }
   });
 
-  app.get('/api/progress', (_request, response) => {
+  app.get('/api/progress', (request, response) => {
     const taskCounts = db.prepare(`
       SELECT COUNT(*) AS total,
              SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS completed,
              SUM(CASE WHEN status != 'done' THEN 1 ELSE 0 END) AS open,
              SUM(CASE WHEN status != 'done' AND due_at < ? THEN 1 ELSE 0 END) AS overdue
         FROM tasks
-    `).get(new Date().toISOString());
-    const quizTotals = db.prepare('SELECT SUM(score) AS score, SUM(total_questions) AS total FROM quiz_attempts').get();
+       WHERE subject_id IN (SELECT id FROM subjects WHERE user_id = ? AND archived = 0)
+    `).get(new Date().toISOString(), request.user.id);
+    const quizTotals = db.prepare(`
+      SELECT SUM(q.score) AS score, SUM(q.total_questions) AS total
+        FROM quiz_attempts q JOIN subjects s ON s.id = q.subject_id
+       WHERE s.user_id = ? AND s.archived = 0
+    `).get(request.user.id);
     const subjects = db.prepare(`
       SELECT s.id, s.name, s.color,
              (SELECT COUNT(*) FROM tasks t WHERE t.subject_id = s.id) AS taskCount,
@@ -811,9 +1018,9 @@ export function createApp(db) {
              (SELECT COALESCE(SUM(q.score), 0) FROM quiz_attempts q WHERE q.subject_id = s.id) AS quizScore,
              (SELECT COALESCE(SUM(q.total_questions), 0) FROM quiz_attempts q WHERE q.subject_id = s.id) AS quizQuestions
         FROM subjects s
-       WHERE s.archived = 0
+       WHERE s.user_id = ? AND s.archived = 0
        ORDER BY s.name
-    `).all().map((subject) => ({
+    `).all(request.user.id).map((subject) => ({
       ...subject,
       taskProgress: subject.taskCount ? Math.round((subject.completedTasks / subject.taskCount) * 100) : 0,
       quizAccuracy: subject.quizQuestions ? Math.round((subject.quizScore / subject.quizQuestions) * 100) : null,
@@ -828,7 +1035,7 @@ export function createApp(db) {
         completionRate: taskCounts.total ? Math.round((taskCounts.completed / taskCounts.total) * 100) : 0,
       },
       quizAccuracy: quizTotals.total ? Math.round((quizTotals.score / quizTotals.total) * 100) : null,
-      focus: focusProgress(db),
+      focus: focusProgress(db, request.user.id),
       subjects,
     });
   });
@@ -837,9 +1044,9 @@ export function createApp(db) {
     try {
       const body = request.body ?? {};
       const subjectId = requiredText(body.subjectId, 'Subject', 80);
-      if (!getSubject(db, subjectId)) throw new InputError('Choose an existing subject.');
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const topic = optionalText(body.topic, 'Practice topic', 120);
-      response.json(choosePracticeFocus({ subjectId, topic, quizAttempts: listAttempts(db, subjectId) }));
+      response.json(choosePracticeFocus({ subjectId, topic, quizAttempts: listAttempts(db, subjectId, request.user.id) }));
     } catch (error) {
       next(error);
     }
@@ -850,9 +1057,10 @@ export function createApp(db) {
       const body = request.body ?? {};
       const availableMinutes = boundedInteger(body.availableMinutes, 'Available time', 5, 180, 25);
       const subjectId = body.subjectId ? requiredText(body.subjectId, 'Subject', 80) : undefined;
+      if (subjectId && !getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const result = recommendStudyPlan({
-        tasks: listTasks(db, { subjectId }).filter((task) => task.status !== 'done'),
-        quizAttempts: listAttempts(db),
+        tasks: listTasks(db, { subjectId, userId: request.user.id }).filter((task) => task.status !== 'done'),
+        quizAttempts: listAttempts(db, undefined, request.user.id),
         availableMinutes,
         subjectId,
       });

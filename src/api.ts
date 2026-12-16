@@ -1,7 +1,14 @@
-import type { CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+
+export interface AuthResult {
+  user: AuthUser;
+  expiresAt: string;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
+    credentials: 'same-origin',
+    cache: 'no-store',
     ...init,
     headers: {
       ...(init?.body ? { 'content-type': 'application/json' } : {}),
@@ -11,11 +18,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Something went wrong. Please try again.');
+  if (!response.ok) {
+    const error = new Error(typeof body.error === 'string' ? body.error : 'Something went wrong. Please try again.');
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
   return body as T;
 }
 
 export const api = {
+  currentUser: () => request<{ user: AuthUser | null }>('/api/auth/me'),
+  register: (input: { name: string; email: string; password: string; rememberMe: boolean }) =>
+    request<AuthResult>('/api/auth/register', { method: 'POST', body: JSON.stringify(input) }),
+  login: (input: { email: string; password: string; rememberMe: boolean }) =>
+    request<AuthResult>('/api/auth/login', { method: 'POST', body: JSON.stringify(input) }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   subjects: () => request<Subject[]>('/api/subjects'),
   createSubject: (input: { name: string; color: string }) =>
     request<Subject>('/api/subjects', { method: 'POST', body: JSON.stringify(input) }),

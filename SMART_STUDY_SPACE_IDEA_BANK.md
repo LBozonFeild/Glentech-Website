@@ -122,9 +122,10 @@ A no-service “simple AI” can still be a meaningful demo if its rules react t
 
 ### 8. Personalization, saving, and offline use
 
-- Let students enter their own subjects, tasks, deadlines, and study goals.
-- Keep sample profile data fictional; the hackathon guide says not to collect real names, passwords, or photos.
-- Save tasks and scores across refreshes using local browser storage for a simple prototype.
+- Let students select CAIE O Level subjects from the official syllabus-coded catalog, then enter their own tasks, deadlines, and study goals.
+- Use synthetic starter content, but keep a student's saved records behind their own authenticated account.
+- Store passwords only as salted hashes and keep opaque session tokens server-side as hashes; do not collect unnecessary profile details or photos.
+- Save study records on the server per student; reserve browser storage for appearance preferences and the student's active timer.
 - Offer JSON export/import or a backup reminder if the app stores important data locally.
 - Add a new-term reset or archive so old subjects and tasks do not clutter the current view.
 - Optional installable/offline PWA behavior can make a student planner easier to open on a phone.
@@ -145,7 +146,6 @@ A no-service “simple AI” can still be a meaningful demo if its rules react t
 ### 10. Optional stretch ideas (only after Level 1 is solid)
 
 - **Hard Mode:** a more challenging quiz with a shorter time limit.
-- **Teacher/parent view:** a read-only sample progress view, following the guide's multi-user stretch idea; do not add real student accounts or personal data for a demo.
 - **Study analytics:** charts for focus time, quiz trends, task completion, and topic strengths.
 - **Shared study room:** group focus timer, simple chat, shared calendar, or whiteboard.
 - **Study resources:** bookmarks for useful videos or links, with a note about why each resource is relevant.
@@ -153,7 +153,7 @@ A no-service “simple AI” can still be a meaningful demo if its rules react t
 - **Creative touches:** a schedule wallpaper, theme/accent-color picker, or small achievement badge.
 - **Support/help:** searchable instructions, a lightweight FAQ, or a way to report a problem.
 
-These are a parking lot, not a checklist. Avoid adding authentication, real messaging, video APIs, shared documents, or a large admin system unless they directly solve the chosen student's problem.
+These are a parking lot, not a checklist. Account security and private student records are core requirements; avoid real messaging, video APIs, shared documents, or a large admin system unless they directly solve the chosen student's problem.
 
 ## Example concept for a cohesive MVP
 
@@ -171,7 +171,7 @@ A strong demo can show a late or soon-due task, ask “I have 20 minutes—what 
 
 These are conceptual records, not a required implementation:
 
-- **Subject:** name, color, topics, optional weekly goal, optional exam date, archived state.
+- **Subject:** CAIE O Level name and syllabus code, color, topics, optional weekly goal, optional exam date, archived state.
 - **Task:** title, subject, type, due date, priority, estimated minutes, status, checklist, notes.
 - **Note:** title, subject, body, tags, favorite state, optional linked task.
 - **Flashcard:** subject, prompt, answer, tags, next-review date, review state.

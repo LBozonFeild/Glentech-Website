@@ -4,7 +4,7 @@ import { recommendStudyPlan } from './study-plan.js';
 
 const now = new Date('2026-12-14T12:00:00.000Z');
 
-function task({ id, title, subjectId = 'math', subjectName = 'Mathematics', dueInDays = 2, priority = 'medium', estimatedMinutes = 20, status = 'todo' }) {
+function task({ id, title, subjectId = 'math', subjectName = 'Mathematics (Syllabus D)', dueInDays = 2, priority = 'medium', estimatedMinutes = 20, status = 'todo' }) {
   const dueAt = new Date(now.getTime() + dueInDays * 24 * 60 * 60 * 1000).toISOString();
   return { id, title, subjectId, subjectName, dueAt, priority, estimatedMinutes, status };
 }
@@ -12,7 +12,7 @@ function task({ id, title, subjectId = 'math', subjectName = 'Mathematics', dueI
 test('selects a task that fits the available study window', () => {
   const tasks = [
     task({ id: 'long', title: 'Review the full algebra unit', dueInDays: 1, priority: 'high', estimatedMinutes: 45 }),
-    task({ id: 'short', title: 'Practise formula cards', subjectId: 'science', subjectName: 'Science', dueInDays: 4, priority: 'medium', estimatedMinutes: 15 }),
+    task({ id: 'short', title: 'Practise formula cards', subjectId: 'biology', subjectName: 'Biology', dueInDays: 4, priority: 'medium', estimatedMinutes: 15 }),
   ];
 
   const shortWindow = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 15, now });
@@ -25,8 +25,8 @@ test('selects a task that fits the available study window', () => {
 
 test('uses recent weak quiz performance as a ranking signal and explains it', () => {
   const tasks = [
-    task({ id: 'math-review', title: 'Review fractions', subjectId: 'math', subjectName: 'Mathematics', dueInDays: 3, estimatedMinutes: 20 }),
-    task({ id: 'science-review', title: 'Review ecosystems', subjectId: 'science', subjectName: 'Science', dueInDays: 3, estimatedMinutes: 20 }),
+    task({ id: 'math-review', title: 'Review fractions', subjectId: 'math', subjectName: 'Mathematics (Syllabus D)', dueInDays: 3, estimatedMinutes: 20 }),
+    task({ id: 'biology-review', title: 'Review ecosystems', subjectId: 'biology', subjectName: 'Biology', dueInDays: 3, estimatedMinutes: 20 }),
   ];
   const result = recommendStudyPlan({
     tasks,
@@ -62,9 +62,9 @@ test('treats a date from yesterday as overdue even when less than a day has pass
 test('respects an explicitly selected subject', () => {
   const tasks = [
     task({ id: 'math', title: 'Math task', subjectId: 'math' }),
-    task({ id: 'science', title: 'Science task', subjectId: 'science', subjectName: 'Science' }),
+    task({ id: 'science', title: 'Biology task', subjectId: 'biology', subjectName: 'Biology' }),
   ];
-  const result = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 20, subjectId: 'science', now });
+  const result = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 20, subjectId: 'biology', now });
 
   assert.equal(result.task.id, 'science');
 });

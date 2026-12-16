@@ -1,21 +1,217 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
-import { createDatabase } from './database.js';
+import { hashPassword, hashSessionToken, newSessionToken } from './auth.js';
+import { createDatabase, seedDemoData } from './database.js';
+
+let testPasswordHashPromise;
+async function testPasswordHash() {
+  testPasswordHashPromise ??= hashPassword('StudySpace fixture password');
+  return testPasswordHashPromise;
+}
 
 async function withServer(run) {
   const db = createDatabase(':memory:');
+  const userId = randomUUID();
+  db.prepare('INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)')
+    .run(userId, 'Sample Student', 'student@example.test', await testPasswordHash());
+  seedDemoData(db, userId);
+  const token = newSessionToken();
+  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run(hashSessionToken(token), userId, new Date(Date.now() + 60 * 60 * 1000).toISOString());
+
   const server = createApp(db).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  const rawFetch = globalThis.fetch;
+  const sessionCookie = `studyspace_session=${token}`;
+  globalThis.fetch = (input, init = {}) => {
+    const url = typeof input === 'string' || input instanceof URL ? input.toString() : input.url;
+    const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (url.startsWith(baseUrl) && !headers.has('cookie')) {
+      headers.set('cookie', sessionCookie);
+      return rawFetch(input, { ...init, headers });
+    }
+    return rawFetch(input, init);
+  };
+
   try {
-    await run(baseUrl);
+    await run(baseUrl, { rawFetch, sessionCookie, userId, db });
   } finally {
+    globalThis.fetch = rawFetch;
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     db.close();
   }
 }
+
+test('auth requires a session, registers and logs in students, isolates records, remembers sessions, and logs out', async () => {
+  await withServer(async (baseUrl, { rawFetch, sessionCookie, db }) => {
+    const currentUser = await rawFetch(`${baseUrl}/api/auth/me`);
+    assert.equal(currentUser.status, 200);
+    assert.deepEqual(await currentUser.json(), { user: null });
+
+    const unauthenticated = await rawFetch(`${baseUrl}/api/subjects`);
+    assert.equal(unauthenticated.status, 401);
+    assert.match(unauthenticated.headers.get('set-cookie') ?? '', /Max-Age=0/);
+
+    const email = 'New.Student@example.test';
+    const password = 'A secure passphrase 2026';
+    const registration = await rawFetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'New Student', email, password, rememberMe: true }),
+    });
+    assert.equal(registration.status, 201);
+    const registrationBody = await registration.json();
+    assert.equal(registrationBody.user.email, 'new.student@example.test');
+    const registrationSetCookie = registration.headers.get('set-cookie') ?? '';
+    const rememberedCookie = registrationSetCookie.split(';', 1)[0];
+    assert.match(rememberedCookie, /^studyspace_session=/);
+    assert.match(registrationSetCookie, /HttpOnly/);
+    assert.match(registrationSetCookie, /SameSite=Lax/);
+    assert.match(registrationSetCookie, /Max-Age=2592000/);
+    const rememberedToken = rememberedCookie.slice('studyspace_session='.length);
+    const rememberedSession = db.prepare('SELECT expires_at AS expiresAt FROM sessions WHERE token_hash = ?')
+      .get(hashSessionToken(rememberedToken));
+    const rememberedTimeLeft = Date.parse(rememberedSession.expiresAt) - Date.now();
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+    assert.ok(rememberedTimeLeft <= thirtyDays && rememberedTimeLeft > thirtyDays - 10_000);
+
+    const storedUser = db.prepare('SELECT id, password_hash AS passwordHash FROM users WHERE email = ?').get('new.student@example.test');
+    assert.notEqual(storedUser.passwordHash, password);
+    assert.match(storedUser.passwordHash, /^scrypt\$/);
+
+    const fetchAs = (cookie, path, init = {}) => rawFetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: { ...(init.headers ?? {}), cookie },
+    });
+    const scopedCollections = [
+      '/api/subjects', '/api/tasks', '/api/notes', '/api/quiz-attempts', '/api/grades',
+      '/api/coaching-sessions', '/api/focus-sessions',
+    ];
+    const collectionsByStudent = new Map();
+    for (const path of scopedCollections) {
+      const [otherStudentRecords, sampleStudentRecords] = await Promise.all([
+        fetchAs(rememberedCookie, path).then((response) => response.json()),
+        fetchAs(sessionCookie, path).then((response) => response.json()),
+      ]);
+      assert.equal(otherStudentRecords.length, sampleStudentRecords.length, `${path} returns only each student's own starter records`);
+      const recordIds = [...otherStudentRecords, ...sampleStudentRecords].map((record) => record.id);
+      assert.equal(new Set(recordIds).size, recordIds.length, `${path} uses distinct record IDs for each student`);
+      collectionsByStudent.set(path, { otherStudentRecords, sampleStudentRecords });
+    }
+
+    const otherStudentSubjects = collectionsByStudent.get('/api/subjects').otherStudentRecords;
+    const sampleStudentSubjects = collectionsByStudent.get('/api/subjects').sampleStudentRecords;
+    const [sampleTask] = collectionsByStudent.get('/api/tasks').sampleStudentRecords;
+    const [sampleNote] = collectionsByStudent.get('/api/notes').sampleStudentRecords;
+    const [sampleGrade] = collectionsByStudent.get('/api/grades').sampleStudentRecords;
+    const [sampleCoaching] = collectionsByStudent.get('/api/coaching-sessions').sampleStudentRecords;
+    const [sampleQuiz] = collectionsByStudent.get('/api/quiz-attempts').sampleStudentRecords;
+    const sampleSubjectId = sampleStudentSubjects.find((subject) => subject.id === sampleTask.subjectId).id;
+
+    const jsonAs = (cookie, path, method, body) => fetchAs(cookie, path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const scopedJson = (path, method, body) => jsonAs(rememberedCookie, path, method, body);
+    assert.equal((await scopedJson(`/api/subjects/${sampleSubjectId}`, 'PATCH', { name: 'Stolen subject' })).status, 404);
+    assert.equal((await scopedJson(`/api/tasks/${sampleTask.id}`, 'PATCH', { title: 'Stolen task' })).status, 404);
+    assert.equal((await scopedJson(`/api/notes/${sampleNote.id}`, 'PATCH', { title: 'Stolen note' })).status, 404);
+    assert.equal((await scopedJson(`/api/grades/${sampleGrade.id}`, 'PATCH', { score: 0 })).status, 404);
+    assert.equal((await scopedJson(`/api/coaching-sessions/${sampleCoaching.id}`, 'DELETE')).status, 404);
+    assert.equal((await scopedJson('/api/tasks', 'POST', { subjectId: sampleSubjectId, title: 'Foreign task' })).status, 400);
+    assert.equal((await scopedJson('/api/notes', 'POST', { subjectId: sampleSubjectId, title: 'Foreign note', body: 'Not yours.' })).status, 400);
+    assert.equal((await scopedJson('/api/quiz-attempts', 'POST', { subjectId: sampleSubjectId, score: 1, totalQuestions: 1 })).status, 400);
+    assert.equal((await scopedJson('/api/grades', 'POST', { subjectId: sampleSubjectId, title: 'Foreign grade', score: 90, weight: 10 })).status, 400);
+    assert.equal((await scopedJson('/api/coaching-sessions', 'POST', { subjectId: sampleSubjectId, title: 'Foreign coaching', dayOfWeek: 1, startTime: '10:00', endTime: '11:00' })).status, 400);
+    assert.equal((await scopedJson('/api/focus-sessions/start', 'POST', { subjectId: sampleSubjectId })).status, 400);
+    const validFocusStart = await jsonAs(sessionCookie, '/api/focus-sessions/start', 'POST', { subjectId: sampleSubjectId, taskId: sampleTask.id });
+    assert.equal(validFocusStart.status, 201);
+    const validFocusToken = await validFocusStart.json();
+    assert.equal((await scopedJson('/api/focus-sessions', 'POST', { token: validFocusToken.token })).status, 400);
+    assert.equal((await scopedJson('/api/assistant/study-plan', 'POST', { availableMinutes: 25, subjectId: sampleSubjectId })).status, 400);
+    assert.equal((await scopedJson('/api/assistant/practice-focus', 'POST', { subjectId: sampleSubjectId })).status, 400);
+    assert.deepEqual(await fetchAs(rememberedCookie, `/api/tasks?subjectId=${encodeURIComponent(sampleSubjectId)}`).then((response) => response.json()), []);
+    assert.deepEqual(await fetchAs(rememberedCookie, `/api/grades?subjectId=${encodeURIComponent(sampleSubjectId)}`).then((response) => response.json()), []);
+    assert.deepEqual(await fetchAs(rememberedCookie, `/api/notes?subjectId=${encodeURIComponent(sampleSubjectId)}`).then((response) => response.json()), []);
+    assert.deepEqual(await fetchAs(rememberedCookie, `/api/quiz-attempts?subjectId=${encodeURIComponent(sampleQuiz.subjectId)}`).then((response) => response.json()), []);
+
+    const createdSubject = await rawFetch(`${baseUrl}/api/subjects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: rememberedCookie },
+      body: JSON.stringify({ name: 'History' }),
+    });
+    assert.equal(createdSubject.status, 201);
+    assert.ok((await rawFetch(`${baseUrl}/api/subjects`, { headers: { cookie: rememberedCookie } }).then((response) => response.json()))
+      .some((subject) => subject.name === 'History'));
+    assert.ok(!(await rawFetch(`${baseUrl}/api/subjects`, { headers: { cookie: sessionCookie } }).then((response) => response.json()))
+      .some((subject) => subject.name === 'History'));
+    const invalidateSampleSession = await rawFetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { cookie: sessionCookie } });
+    assert.equal(invalidateSampleSession.status, 204);
+
+    const duplicate = await rawFetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Another Name', email: 'NEW.STUDENT@example.test', password }),
+    });
+    assert.equal(duplicate.status, 409);
+
+    const wrongLogin = await rawFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'not-the-password' }),
+    });
+    assert.equal(wrongLogin.status, 401);
+
+    const expiredToken = newSessionToken();
+    const expiredTokenHash = hashSessionToken(expiredToken);
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .run(expiredTokenHash, storedUser.id, new Date(Date.now() - 1_000).toISOString());
+    const expiredDataRequest = await rawFetch(`${baseUrl}/api/subjects`, {
+      headers: { cookie: `studyspace_session=${expiredToken}` },
+    });
+    assert.equal(expiredDataRequest.status, 401);
+    assert.match(expiredDataRequest.headers.get('set-cookie') ?? '', /Max-Age=0/);
+    assert.equal(db.prepare('SELECT 1 FROM sessions WHERE token_hash = ?').get(expiredTokenHash), undefined);
+    const expiredUserRequest = await rawFetch(`${baseUrl}/api/auth/me`, {
+      headers: { cookie: `studyspace_session=${expiredToken}` },
+    });
+    assert.equal(expiredUserRequest.status, 200);
+    assert.deepEqual(await expiredUserRequest.json(), { user: null });
+
+    const login = await rawFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password, rememberMe: false }),
+    });
+    assert.equal(login.status, 200);
+    const shortLivedSetCookie = login.headers.get('set-cookie') ?? '';
+    assert.match(shortLivedSetCookie, /HttpOnly/);
+    assert.doesNotMatch(shortLivedSetCookie, /Max-Age=/);
+    const loginCookie = shortLivedSetCookie.split(';', 1)[0];
+    const loginToken = loginCookie.slice('studyspace_session='.length);
+    const standardSession = db.prepare('SELECT expires_at AS expiresAt FROM sessions WHERE token_hash = ?')
+      .get(hashSessionToken(loginToken));
+    const standardTimeLeft = Date.parse(standardSession.expiresAt) - Date.now();
+    const twelveHours = 12 * 60 * 60 * 1000;
+    assert.ok(standardTimeLeft <= twelveHours && standardTimeLeft > twelveHours - 10_000);
+    const me = await rawFetch(`${baseUrl}/api/auth/me`, { headers: { cookie: loginCookie } }).then((response) => response.json());
+    assert.equal(me.user.id, storedUser.id);
+
+    const logout = await rawFetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { cookie: loginCookie },
+    });
+    assert.equal(logout.status, 204);
+    assert.match(logout.headers.get('set-cookie') ?? '', /Max-Age=0/);
+    const rejectedAfterLogout = await rawFetch(`${baseUrl}/api/subjects`, { headers: { cookie: loginCookie } });
+    assert.equal(rejectedAfterLogout.status, 401);
+  });
+});
 
 test('creates a subject and task, updates completion, and returns persisted progress', async () => {
   await withServer(async (baseUrl) => {
@@ -46,6 +242,37 @@ test('creates a subject and task, updates completion, and returns persisted prog
     const progress = await fetch(`${baseUrl}/api/progress`).then((response) => response.json());
     assert.ok(progress.tasks.completed >= 1);
     assert.equal(progress.subjects.find((item) => item.id === subject.id).taskCount, 1);
+  });
+});
+
+test('subject writes accept only current CAIE O Level choices and normalize display names', async () => {
+  await withServer(async (baseUrl) => {
+    for (const name of ['Physical Science', 'Mathematics (IGCSE)', 'Science', '4024']) {
+      const response = await fetch(`${baseUrl}/api/subjects`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      assert.equal(response.status, 400, `${name} is outside the CAIE O Level catalog`);
+      assert.match((await response.json()).error, /CAIE O Level subject list/i);
+    }
+
+    const createdResponse = await fetch(`${baseUrl}/api/subjects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'hISTORY' }),
+    });
+    assert.equal(createdResponse.status, 201);
+    const created = await createdResponse.json();
+    assert.equal(created.name, 'History');
+
+    const invalidRename = await fetch(`${baseUrl}/api/subjects/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Physical Science' }),
+    });
+    assert.equal(invalidRename.status, 400);
+    assert.match((await invalidRename.json()).error, /CAIE O Level subject list/i);
   });
 });
 
@@ -177,7 +404,7 @@ test('starts a server-tracked focus session and records the elapsed minutes on f
       assert.equal(finishResponse.status, 201);
       session = await finishResponse.json();
       assert.equal(session.minutesStudied, 25);
-      assert.equal(session.subjectName, 'Mathematics');
+      assert.equal(session.subjectName, 'Mathematics (Syllabus D)');
       assert.equal(session.taskTitle, 'Practise two-step equations');
     } finally {
       Date.now = realNow;
@@ -216,7 +443,7 @@ test('refuses to delete a subject that still has work, preventing surprise mass 
     const subjectResponse = await fetch(`${baseUrl}/api/subjects`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'To remove', color: '#123456' }),
+      body: JSON.stringify({ name: 'Geography', color: '#123456' }),
     });
     const subject = await subjectResponse.json();
     await fetch(`${baseUrl}/api/tasks`, {
@@ -286,7 +513,7 @@ test('students can add and remove recurring coaching times, updating existing ta
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        subjectId: 'subject-science',
+        subjectId: 'subject-biology',
         title: 'Review cells',
         plannedDate: '2026-12-16',
         plannedStartTime: '15:30',
@@ -301,8 +528,8 @@ test('students can add and remove recurring coaching times, updating existing ta
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        subjectId: 'subject-science',
-        title: 'Science coaching',
+        subjectId: 'subject-biology',
+        title: 'Biology coaching',
         dayOfWeek: 3,
         startTime: '15:00',
         endTime: '16:00',
@@ -310,7 +537,7 @@ test('students can add and remove recurring coaching times, updating existing ta
     });
     assert.equal(coachingResponse.status, 201);
     const coaching = await coachingResponse.json();
-    assert.equal(coaching.subjectName, 'Science');
+    assert.equal(coaching.subjectName, 'Biology');
     const conflictList = await fetch(`${baseUrl}/api/tasks`).then((response) => response.json());
     assert.equal(conflictList.find((item) => item.id === task.id).coachingConflicts[0].id, coaching.id);
 
