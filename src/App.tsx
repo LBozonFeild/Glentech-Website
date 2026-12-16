@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
+import { oLevelSubjects } from './olevel-subjects';
 import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
@@ -247,6 +248,13 @@ function App() {
     await runAction(() => api.createSubject(input), `${input.name} added to your subjects.`);
   }
 
+  async function createSubjects(inputs: Array<{ name: string; color: string }>) {
+    await runAction(
+      () => Promise.all(inputs.map((input) => api.createSubject(input))),
+      inputs.length === 1 ? `${inputs[0].name} added to your subjects.` : `${inputs.length} subjects added to your study space.`,
+    );
+  }
+
   async function createTask(input: {
     subjectId: string;
     title: string;
@@ -423,7 +431,7 @@ function App() {
                 onToggleTask={(task) => { void updateTask(task); }}
               />
             )}
-            {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
+            {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onCreateSubjects={createSubjects} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
             {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
             {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
@@ -526,9 +534,46 @@ function StatCard({ label, value, detail, icon, tone }: { label: string; value: 
   return <article className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon} size={19} /></span><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></article>;
 }
 
-function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string }) => Promise<void>; onOpenWork: (id: string) => void }) {
+const catalogSubjectColors = ['#6d63d9', '#2c9d81', '#c98a2e', '#c95d5b', '#3d7bc4', '#8a5fc0'];
+
+function SubjectsScreen({ subjects, tasks, onCreate, onCreateSubjects, onOpenWork }: {
+  subjects: Subject[]; tasks: Task[];
+  onCreate: (input: { name: string; color: string }) => Promise<void>;
+  onCreateSubjects: (inputs: Array<{ name: string; color: string }>) => Promise<void>;
+  onOpenWork: (id: string) => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [catalogAdding, setCatalogAdding] = useState(false);
+
+  const addedNames = new Set(subjects.map((subject) => subject.name.trim().toLowerCase()));
+  const normalizedQuery = catalogQuery.trim().toLowerCase();
+  const visibleCatalog = oLevelSubjects.filter((subject) =>
+    !normalizedQuery
+    || subject.name.toLowerCase().includes(normalizedQuery)
+    || subject.code.includes(normalizedQuery),
+  );
+
+  async function addSelectedCatalogSubjects() {
+    const chosen = oLevelSubjects.filter(
+      (subject) => selectedCodes.includes(subject.code) && !addedNames.has(subject.name.trim().toLowerCase()),
+    );
+    if (chosen.length === 0) return;
+    setCatalogAdding(true);
+    try {
+      await onCreateSubjects(chosen.map((subject) => ({
+        name: subject.name,
+        color: catalogSubjectColors[oLevelSubjects.indexOf(subject) % catalogSubjectColors.length],
+      })));
+      setSelectedCodes([]);
+    } catch {
+      // The shared app alert already explains why the request failed.
+    } finally {
+      setCatalogAdding(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -560,6 +605,42 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
           <button className="button button-primary" type="submit" disabled={saving}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
+      </section>
+      <section className="panel catalog-panel">
+        <div className="section-heading catalog-heading">
+          <div><p className="panel-kicker">CAMBRIDGE O LEVEL</p><h2>Add from the subject catalog</h2></div>
+          <div className="catalog-controls">
+            <label className="field catalog-search">
+              <span className="sr-only">Search Cambridge O Level subjects</span>
+              <input type="search" value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="Search name or code" />
+            </label>
+            <button className="button button-primary" type="button" onClick={() => void addSelectedCatalogSubjects()} disabled={catalogAdding || selectedCodes.length === 0}>
+              <Icon name="plus" size={17} />{catalogAdding ? 'Adding…' : `Add selected${selectedCodes.length ? ` (${selectedCodes.length})` : ''}`}
+            </button>
+          </div>
+        </div>
+        <p className="catalog-note">{oLevelSubjects.length} official subjects from Cambridge’s directory, each with its syllabus code. Pick the ones you study — StudySpace saves the official name in your subject list.</p>
+        <div className="catalog-list" role="group" aria-label="Cambridge O Level subjects">
+          {visibleCatalog.length === 0 ? (
+            <p className="catalog-empty" role="status">No subjects match “{catalogQuery.trim()}”. Try another name or syllabus code.</p>
+          ) : visibleCatalog.map((subject) => {
+            const added = addedNames.has(subject.name.trim().toLowerCase());
+            return (
+              <label className={`catalog-row${added ? ' is-added' : ''}`} key={subject.code}>
+                <input
+                  type="checkbox"
+                  checked={added || selectedCodes.includes(subject.code)}
+                  disabled={added}
+                  aria-label={`Select ${subject.name}`}
+                  onChange={() => setSelectedCodes((current) => (current.includes(subject.code) ? current.filter((code) => code !== subject.code) : [...current, subject.code]))}
+                />
+                <span className="catalog-row-name">{subject.name}</span>
+                <span className="catalog-code">{subject.code}</span>
+                {added && <span className="catalog-added">Added</span>}
+              </label>
+            );
+          })}
+        </div>
       </section>
       <section className="subject-grid" aria-label="Your subjects">
         {subjects.length === 0 ? <div className="panel empty-grid"><EmptyState title="Your subjects will live here" copy="Add your first subject above to start connecting your study work." /></div> : subjects.map((subject) => {
