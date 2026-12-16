@@ -63,6 +63,23 @@ function assertNoHorizontalOverflow(width, label) {
   }, { expectedWidth: width, screenLabel: label });
 }
 
+async function assertFooterAtBottom(width, label) {
+  const layout = await page.evaluate(() => {
+    const main = document.querySelector('.main-area');
+    const footer = document.querySelector('.page-footer');
+    if (!main || !footer) return null;
+    return {
+      bottomGap: main.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom,
+      mainPaddingBottom: Number.parseFloat(getComputedStyle(main).paddingBottom),
+    };
+  });
+  assert.ok(layout, `${width}px ${label} should render the main area and footer`);
+  assert.ok(
+    Math.abs(layout.bottomGap - layout.mainPaddingBottom) <= 1,
+    `${width}px ${label} footer should sit at the bottom of the main area`,
+  );
+}
+
 async function waitForPageAnimation() {
   const pageContent = page.locator('.page-content');
   if (await pageContent.count() === 0) return;
@@ -165,6 +182,9 @@ try {
       assert.match((await heading.textContent())?.trim() || '', screen.heading, `${width}px: wrong heading after opening ${screen.label}`);
       await waitForPageAnimation();
       await assertNoHorizontalOverflow(width, `student/${screen.label}`);
+      if (screen.id === 'today' && [1440, 390].includes(width)) {
+        await assertFooterAtBottom(width, `student/${screen.label}`);
+      }
       if (width === 1440 && screen.id === 'progress') {
         const nestedPaper = await page.evaluate(() => {
           const form = document.querySelector('.grade-add-form');
