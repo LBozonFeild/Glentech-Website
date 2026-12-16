@@ -1444,3 +1444,99 @@ html, body, .app-shell { background: #30463b; }
     background-size: 100% 100%;
   }
 }
+
+/* Small, intentional motion gives each screen a page-turn feel without getting in the way. */
+@keyframes study-page-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes study-section-arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes study-section-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes study-heading-arrive {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes study-toast-arrive {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes study-menu-arrive {
+  from { opacity: 0; transform: translateY(-5px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes study-nav-marker-arrive {
+  from { opacity: 0; transform: translateX(-5px) scaleX(.35); }
+  to { opacity: 1; transform: translateX(0) scaleX(1); }
+}
+@keyframes study-check-arrive {
+  0% { opacity: 0; transform: scale(.55); }
+  70% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.app-shell .page-content { animation: study-page-arrive 260ms ease-out both; }
+.app-shell .page-content > * {
+  animation: study-section-arrive 320ms cubic-bezier(.16, 1, .3, 1) both;
+}
+.app-shell .page-content > :nth-child(2) { animation-delay: 35ms; }
+.app-shell .page-content > :nth-child(3) { animation-delay: 70ms; }
+.app-shell .page-content > .study-chart-panel,
+.app-shell .page-content > .mentor-grid { animation-name: study-section-fade; }
+.app-shell .topbar-copy {
+  animation: study-heading-arrive 300ms cubic-bezier(.16, 1, .3, 1) 35ms both;
+}
+.app-shell .nav-item {
+  transition: background-color 200ms ease, color 200ms ease, transform 200ms cubic-bezier(.16, 1, .3, 1);
+}
+.app-shell .nav-item:hover:not(.active) { transform: translateX(3px); }
+.app-shell .nav-item:active { transform: scale(.97); }
+.app-shell .nav-item.active::before {
+  animation: study-nav-marker-arrive 240ms cubic-bezier(.16, 1, .3, 1) both;
+  transform-origin: left center;
+}
+.app-shell .button {
+  transition: background 180ms ease, border 180ms ease, color 180ms ease, transform 180ms cubic-bezier(.16, 1, .3, 1), box-shadow 180ms ease;
+}
+.app-shell .button:hover:not(:disabled) { transform: translateY(-1px); }
+.app-shell .button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+.app-shell .text-action,
+.app-shell .text-action svg,
+.app-shell .subject-row,
+.app-shell .subject-row > svg,
+.app-shell .subject-card-bottom button,
+.app-shell .subject-card-bottom button svg,
+.app-shell .task-check,
+.app-shell .answer-option,
+.app-shell .field input,
+.app-shell .field select,
+.app-shell .field textarea {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms cubic-bezier(.16, 1, .3, 1), box-shadow 180ms ease;
+}
+.app-shell .subject-row:hover { background-color: var(--accent-soft); transform: translateX(3px); }
+.app-shell .subject-row:hover > svg,
+.app-shell .text-action:hover svg,
+.app-shell .subject-card-bottom button:hover svg { transform: translateX(3px); }
+.app-shell .task-check:active { transform: scale(.92); }
+.app-shell .task-check.checked svg { animation: study-check-arrive 220ms cubic-bezier(.16, 1, .3, 1) both; }
+.app-shell .answer-option:hover { transform: translateX(2px); }
+.app-shell .progress-track span { transition: width 420ms cubic-bezier(.22, .68, 0, 1.02); }
+.app-shell .focus-progress::-webkit-progress-value,
+.app-shell .focus-progress::-moz-progress-bar { transition: width 360ms cubic-bezier(.22, .68, 0, 1.02); }
+.app-shell .study-chart-track span { transition: height 420ms cubic-bezier(.22, .68, 0, 1.02); }
+.app-shell .display-settings[open] .display-settings-panel {
+  animation: study-menu-arrive 180ms cubic-bezier(.16, 1, .3, 1) both;
+  transform-origin: top right;
+}
+.app-shell .alert { animation: study-toast-arrive 240ms cubic-bezier(.16, 1, .3, 1) both; }
+.app-shell .margin-note-toast { animation: study-toast-arrive 280ms cubic-bezier(.16, 1, .3, 1) both; }
+
+@media (max-width: 620px) {
+  .app-shell .nav-item:hover:not(.active) { transform: translateY(-2px); }
+  .app-shell .nav-item.active::before { transform-origin: center; }
+}

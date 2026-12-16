@@ -63,9 +63,21 @@ function assertNoHorizontalOverflow(width, label) {
   }, { expectedWidth: width, screenLabel: label });
 }
 
+async function waitForPageAnimation() {
+  const pageContent = page.locator('.page-content');
+  if (await pageContent.count() === 0) return;
+  await pageContent.evaluate(async (element) => {
+    const entrances = element.getAnimations({ subtree: true }).filter((animation) => (
+      ['study-page-arrive', 'study-section-arrive', 'study-section-fade'].includes(animation.animationName)
+    ));
+    await Promise.all(entrances.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 mkdirSync(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch(await getLaunchOptions());
 const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+await page.emulateMedia({ reducedMotion: 'no-preference' });
 const browserErrors = [];
 page.on('pageerror', (error) => browserErrors.push(error.message));
 page.on('console', (message) => {
@@ -77,6 +89,13 @@ try {
   assert.equal(response?.status(), 200, `StudySpace did not load at ${baseUrl}`);
   await page.locator('.loading-panel').waitFor({ state: 'detached', timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
+  await waitForPageAnimation();
+  const motionStyle = await page.locator('.page-content').evaluate((element) => ({
+    animation: getComputedStyle(element).animationName,
+    duration: getComputedStyle(element).animationDuration,
+  }));
+  assert.match(motionStyle.animation, /study-page-arrive/, 'screen changes animate the notebook page');
+  assert.ok(Number.parseFloat(motionStyle.duration) >= 0.2, 'page entrance uses a short, visible transition');
   const paperAppearance = await page.evaluate(() => {
     const app = document.querySelector('.app-shell');
     const sheet = app?.querySelector('.page-content');
@@ -102,6 +121,7 @@ try {
       const heading = page.locator('main h1');
       await heading.waitFor();
       assert.match((await heading.textContent())?.trim() || '', screen.heading, `${width}px: wrong heading after opening ${screen.label}`);
+      await waitForPageAnimation();
       await assertNoHorizontalOverflow(width, `student/${screen.label}`);
 
       if ([1440, 390, 320].includes(width)) {
@@ -115,6 +135,7 @@ try {
   }
 
   await page.getByRole('combobox', { name: 'Demo role' }).selectOption('mentor');
+  await waitForPageAnimation();
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
     assert.equal((await page.locator('main h1').textContent())?.trim(), 'Teacher / parent view');
@@ -134,6 +155,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByRole('combobox', { name: 'Demo role' }).selectOption('student');
   await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await waitForPageAnimation();
   await page.getByText('Display', { exact: true }).click();
   const themeSelect = page.getByRole('combobox', { name: 'Theme' });
 
@@ -177,11 +199,29 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByRole('combobox', { name: 'Demo role' }).selectOption('mentor');
+  await waitForPageAnimation();
   for (const width of widths) {
     await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
     await assertNoHorizontalOverflow(width, 'teacher/parent/theme/large-text/high-contrast');
   }
   console.log('Teacher/parent view: alternate theme, large text, and high contrast fit at all six viewport widths');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reducedMotionStyle = await page.evaluate(() => ({
+    preferenceHonored: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    durations: [
+      getComputedStyle(document.querySelector('.page-content')).animationDuration,
+      getComputedStyle(document.querySelector('.topbar-copy')).animationDuration,
+      getComputedStyle(document.querySelector('.nav-item.active'), '::before').animationDuration,
+      getComputedStyle(document.querySelector('.button')).transitionDuration,
+    ],
+  }));
+  assert.equal(reducedMotionStyle.preferenceHonored, true);
+  assert.ok(reducedMotionStyle.durations.every((duration) => {
+    const value = Number.parseFloat(duration);
+    return duration.trim().endsWith('ms') ? value <= 1 : value <= 0.001;
+  }), 'reduced-motion shortens page, navigation, and control motion');
+  console.log('Reduced-motion preference: page animations and control transitions are effectively off');
 
   assert.deepEqual(browserErrors, [], 'browser console or page errors');
   console.log(`Visual check passed. Desktop and phone screenshots: ${screenshotDirectory}`);

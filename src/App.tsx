@@ -461,7 +461,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <div>
+          <div className="topbar-copy" key={demoRole === 'mentor' ? 'mentor' : screen}>
             <p className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
             <h1>{demoRole === 'mentor' ? 'Teacher / parent view' : page.title}</h1>
             <p className="topbar-subtitle">{demoRole === 'mentor' ? 'A read-only look at the sample student’s study progress.' : page.subtitle}</p>
@@ -490,7 +490,7 @@ function App() {
         {loading ? (
           <section className="loading-panel" aria-live="polite"><span className="spinner" /><p>Getting your study space ready…</p></section>
         ) : (
-          <div className="page-content">
+          <div className="page-content" key={demoRole === 'mentor' ? 'mentor' : screen}>
             {demoRole === 'mentor' ? (
               <MentorScreen progress={progress} tasks={tasks} attempts={attempts} subjects={subjects} focusSessions={focusSessions} />
             ) : <>
