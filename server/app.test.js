@@ -130,7 +130,7 @@ test('study-plan endpoint bases its result on open tasks and includes its reason
     assert.equal(plan.kind, 'recommendation');
     assert.ok(plan.task?.id);
     assert.ok(plan.rationale.length > 0);
-    assert.match(plan.disclaimer, /AI can make mistakes/i);
+    assert.match(plan.disclaimer, /simple rules, not a prediction/i);
   });
 });
 

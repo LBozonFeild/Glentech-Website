@@ -34,7 +34,7 @@ vi.mock('./api', () => ({
 }));
 
 const subjects: Subject[] = [
-  { id: 'subject-math', name: 'Mathematics', color: '#6d63d9', examDate: null, weeklyGoalMinutes: 180, archived: 0 },
+  { id: 'subject-math', name: 'Mathematics', color: '#35614d', examDate: null, weeklyGoalMinutes: 180, archived: 0 },
   { id: 'subject-science', name: 'Science', color: '#2c9d81', examDate: null, weeklyGoalMinutes: 150, archived: 0 },
 ];
 
@@ -44,7 +44,7 @@ const coaching: CoachingSession = {
 };
 
 const task: Task = {
-  id: 'task-math-equations', subjectId: 'subject-math', subjectName: 'Mathematics', subjectColor: '#6d63d9',
+  id: 'task-math-equations', subjectId: 'subject-math', subjectName: 'Mathematics', subjectColor: '#35614d',
   title: 'Practise two-step equations', type: 'revision', dueAt: '2026-12-16T00:00:00.000Z',
   plannedDate: null, plannedStartTime: null, coachingConflicts: [], priority: 'high', estimatedMinutes: 25,
   status: 'todo', notes: '', createdAt: '2026-12-10T12:00:00.000Z',
@@ -76,7 +76,7 @@ const progress: Progress = {
     ],
   },
   subjects: [
-    { id: 'subject-math', name: 'Mathematics', color: '#6d63d9', taskCount: 1, completedTasks: 0, quizScore: 3, quizQuestions: 5, taskProgress: 0, quizAccuracy: 60 },
+    { id: 'subject-math', name: 'Mathematics', color: '#35614d', taskCount: 1, completedTasks: 0, quizScore: 3, quizQuestions: 5, taskProgress: 0, quizAccuracy: 60 },
     { id: 'subject-science', name: 'Science', color: '#2c9d81', taskCount: 0, completedTasks: 0, quizScore: 0, quizQuestions: 0, taskProgress: 0, quizAccuracy: null },
   ],
 };
@@ -116,7 +116,7 @@ function setApiDefaults() {
   vi.mocked(api.createQuizAttempt).mockResolvedValue(attempts[0]);
   vi.mocked(api.studyPlan).mockResolvedValue({
     kind: 'recommendation', task, suggestedMinutes: 25, rationale: ['This task fits your available time.'],
-    message: 'Try this next.', disclaimer: 'AI can make mistakes.',
+    message: 'Try this next.', disclaimer: 'This suggestion follows a few simple rules, not a prediction.',
   });
   vi.mocked(api.practiceFocus).mockImplementation(async ({ subjectId, topic }) => ({
     subjectId,
@@ -129,7 +129,7 @@ function setApiDefaults() {
 
 async function renderApp() {
   render(<App />);
-  await screen.findByRole('heading', { level: 1, name: /student/i });
+  await screen.findByRole('heading', { level: 1, name: 'Today at the desk' });
 }
 
 afterEach(() => {
@@ -145,6 +145,23 @@ beforeEach(() => {
 });
 
 describe('StudySpace user journeys', () => {
+  it('keeps the margin note hidden until a home control is tapped repeatedly', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    expect(screen.queryByText('FOUND IN THE MARGIN')).toBeNull();
+    const brand = screen.getByRole('button', { name: 'StudySpace home' });
+    for (let tap = 0; tap < 5; tap += 1) await user.click(brand);
+
+    expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Dismiss margin note' }));
+    expect(screen.queryByText('Take a breath, get a drink, then come back to one question.')).toBeNull();
+
+    const today = screen.getByRole('button', { name: 'Today' });
+    for (let tap = 0; tap < 5; tap += 1) await user.click(today);
+    expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();
+  });
+
   it('switches to the read-only mentor view and persists accessible display settings', async () => {
     const user = userEvent.setup();
     await renderApp();
@@ -155,12 +172,44 @@ describe('StudySpace user journeys', () => {
     expect(screen.getByText('READ-ONLY SAMPLE VIEW')).toBeTruthy();
 
     await user.click(screen.getByText('Display'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'rosewood');
     await user.click(screen.getByRole('checkbox', { name: 'Large text' }));
     await user.click(screen.getByRole('checkbox', { name: 'High contrast' }));
+    expect(document.querySelector('.app-shell')?.getAttribute('data-theme')).toBe('rosewood');
     expect(document.querySelector('.app-shell')?.classList.contains('access-large-text')).toBe(true);
     expect(document.querySelector('.app-shell')?.classList.contains('access-high-contrast')).toBe(true);
     expect(window.localStorage.getItem('studyspace-large-text')).toBe('true');
     expect(window.localStorage.getItem('studyspace-high-contrast')).toBe('true');
+    await waitFor(() => expect(window.localStorage.getItem('studyspace-theme')).toBe('rosewood'));
+  });
+
+  it('customizes and restores a saved color theme and accent', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const app = document.querySelector('.app-shell') as HTMLDivElement;
+
+    expect(app.getAttribute('data-theme')).toBe('paper');
+    expect(app.style.getPropertyValue('--user-accent')).toBe('#35614d');
+    await user.click(screen.getByText('Display'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'bluegraph');
+    fireEvent.change(screen.getByLabelText('Accent color'), { target: { value: '#bd482e' } });
+
+    expect(app.getAttribute('data-theme')).toBe('bluegraph');
+    expect(app.style.getPropertyValue('--user-accent')).toBe('#bd482e');
+    await waitFor(() => {
+      expect(window.localStorage.getItem('studyspace-theme')).toBe('bluegraph');
+      expect(window.localStorage.getItem('studyspace-accent')).toBe('#bd482e');
+    });
+
+    cleanup();
+    await renderApp();
+    expect(document.querySelector('.app-shell')?.getAttribute('data-theme')).toBe('bluegraph');
+    expect((document.querySelector('.app-shell') as HTMLDivElement).style.getPropertyValue('--user-accent')).toBe('#bd482e');
+
+    await user.click(screen.getByText('Display'));
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect((document.querySelector('.app-shell') as HTMLDivElement).style.getPropertyValue('--user-accent')).toBe('#315e7b');
+    await waitFor(() => expect(window.localStorage.getItem('studyspace-accent')).toBeNull());
   });
 
   it('uses the selected time and subject for a transparent Today study suggestion', async () => {
@@ -168,10 +217,10 @@ describe('StudySpace user journeys', () => {
     await renderApp();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Available time' }), '45');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Subject (optional)' }), 'subject-science');
-    await user.click(screen.getByRole('button', { name: 'Find my next step' }));
+    await user.click(screen.getByRole('button', { name: 'Find a next step' }));
 
     expect(await screen.findByText('This task fits your available time.')).toBeTruthy();
-    expect(screen.getByText(/rule-based helper uses your real tasks and study results/i)).toBeTruthy();
+    expect(screen.getByText(/simple rules, not a prediction/i)).toBeTruthy();
     expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-science' });
   });
 
@@ -190,7 +239,7 @@ describe('StudySpace user journeys', () => {
 
     expect(await screen.findByText('History added to your subjects.')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
-    expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#6d63d9' });
+    expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#35614d' });
   });
 
   it('shows weighted grades and saves a new assessment from the Grade Tracker', async () => {

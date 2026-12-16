@@ -11,10 +11,10 @@ const baseUrl = process.env.BASE_URL || 'http://127.0.0.1:3001';
 const screenshotDirectory = resolve('.arena/visual-check');
 const widths = [1440, 1024, 768, 390, 360, 320];
 const screens = [
-  { id: 'today', label: 'Today', heading: /student$/i },
+  { id: 'today', label: 'Today', heading: /^Today at the desk$/i },
   { id: 'subjects', label: 'Subjects', heading: /^My subjects$/ },
   { id: 'work', label: 'My work', heading: /^My work$/ },
-  { id: 'learn', label: 'Learn', heading: /^My learning$/ },
+  { id: 'learn', label: 'Learn', heading: /^Notes & practice$/ },
   { id: 'focus', label: 'Focus', heading: /^Focus mode$/ },
   { id: 'progress', label: 'Progress', heading: /^My progress$/ },
 ];
@@ -114,6 +114,50 @@ try {
     }
     console.log(`${width}px teacher/parent demo: fits and the return control is accessible`);
   }
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole('combobox', { name: 'Demo role' }).selectOption('student');
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByText('Display', { exact: true }).click();
+  const themeSelect = page.getByRole('combobox', { name: 'Theme' });
+
+  for (const theme of [
+    { id: 'bluegraph', label: 'Blue Graph' },
+    { id: 'rosewood', label: 'Rosewood' },
+  ]) {
+    await themeSelect.selectOption(theme.id);
+    assert.equal(await page.locator('.app-shell').getAttribute('data-theme'), theme.id);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
+      await assertNoHorizontalOverflow(width, `student/${theme.label}/Today`);
+      if ([1440, 390].includes(width)) {
+        await page.screenshot({ path: join(screenshotDirectory, `student-${theme.id}-${width}.png`), fullPage: width === 1440 });
+      }
+    }
+    console.log(`${theme.label} theme: responsive at all six viewport widths`);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole('checkbox', { name: 'Large text' }).check();
+  await page.getByRole('checkbox', { name: 'High contrast' }).check();
+  assert.equal(await page.locator('.app-shell').evaluate((element) => element.classList.contains('access-large-text') && element.classList.contains('access-high-contrast')), true);
+  const activeTheme = await themeSelect.inputValue();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
+    await assertNoHorizontalOverflow(width, `student/${activeTheme}/large-text/high-contrast`);
+    if ([1440, 390].includes(width)) {
+      await page.screenshot({ path: join(screenshotDirectory, `student-accessibility-${width}.png`), fullPage: width === 1440 });
+    }
+    console.log(`${width}px student view: theme, large text, and high contrast fit together`);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole('combobox', { name: 'Demo role' }).selectOption('mentor');
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width <= 620 ? 844 : 900 });
+    await assertNoHorizontalOverflow(width, 'teacher/parent/theme/large-text/high-contrast');
+  }
+  console.log('Teacher/parent view: alternate theme, large text, and high contrast fit at all six viewport widths');
 
   assert.deepEqual(browserErrors, [], 'browser console or page errors');
   console.log(`Visual check passed. Desktop and phone screenshots: ${screenshotDirectory}`);

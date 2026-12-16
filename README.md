@@ -18,7 +18,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs nine React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+`npm test` runs eleven React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, appearance preferences, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
 
 ## Browser visual check
 
@@ -28,7 +28,7 @@ With `npm run dev` running, use a second terminal to run:
 npm run visual:check
 ```
 
-The browser check visits all six student screens and the read-only teacher/parent view at desktop, tablet, and phone widths (1440, 1024, 768, 390, 360, and 320 pixels). It checks for horizontal overflow, accessible navigation and chart data, and browser errors. Desktop full-page and phone viewport screenshots are saved in `.arena/visual-check/` and are not tracked by Git. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
+The browser check visits all six student screens and the read-only teacher/parent view at desktop, tablet, and phone widths (1440, 1024, 768, 390, 360, and 320 pixels). It also checks the Blue Graph and Rosewood themes with large-text and high-contrast settings, and reports horizontal overflow, accessible navigation and chart data, and browser errors. Desktop full-page and phone viewport screenshots are saved in `.arena/visual-check/` and are not tracked by Git. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
 
 The API uses Node's built-in SQLite module and stores the local demo database at `data/study-space.sqlite`. Node currently marks this built-in API experimental, so an experimental-feature warning in the server terminal is expected. The database is ignored by Git. Delete that file to reset the demo data; the next server start recreates fictional sample records.
 
@@ -41,6 +41,6 @@ The API uses Node's built-in SQLite module and stores the local demo database at
 - Use Focus Mode to track an actual study session against an optional subject or task. Time is logged only when the student finishes and saves the session.
 - Review progress from saved tasks, quiz attempts, grades, and focus sessions, including an accessible seven-day focus chart.
 - Switch between the editable student screen and a read-only teacher/parent demo view. This is only a local demo-role switch, not an authenticated account or a privacy/security boundary.
-- Turn on large text or high contrast. Display preferences and an active timer are stored in the current browser; study records are saved in local SQLite.
+- Choose Paper & Ink (the default), Blue Graph, or Rosewood; set a custom accent color; and turn on large text or high contrast. Display preferences and an active timer are stored in the current browser; study records are saved in local SQLite.
 
-The Study Helper and practice-focus helper are explainable, rules-based features—not live language-model services. Study suggestions respond to current tasks, quiz results, available time, or a typed practice topic. Reviewed quizzes are fixed sample content, not AI-generated answers. AI-assisted suggestions can still be wrong, so check class materials. StudySpace uses fictional demo data only and does not provide accounts or collect real student profile information.
+The Study Helper and practice-focus helper are explainable, rules-based features—not live language-model services. Study suggestions respond to current tasks, quiz results, available time, or a typed practice topic. Reviewed quizzes are fixed sample content, not generated answers. Rules can still mis-rank a task and sample questions may not match every course, so check class materials. StudySpace uses fictional demo data only and does not provide accounts or collect real student profile information.

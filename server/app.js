@@ -77,7 +77,7 @@ function taskType(value, fallback = 'homework') {
   return type;
 }
 
-function colorValue(value, fallback = '#6d63d9') {
+function colorValue(value, fallback = '#35614d') {
   const color = value ?? fallback;
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new InputError('Color must be a six-digit hex value.');
   return color;

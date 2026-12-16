@@ -29,5 +29,5 @@ test('practice focus falls back to the full reviewed set when there is no quiz h
 
   assert.equal(result.focusTopic, null);
   assert.equal(result.source, 'general');
-  assert.match(result.disclaimer, /AI can make mistakes/i);
+  assert.match(result.disclaimer, /fixed, checked sample questions/i);
 });

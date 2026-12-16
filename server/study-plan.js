@@ -1,6 +1,6 @@
 const priorityWeight = { high: 20, medium: 12, low: 4 };
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DISCLAIMER = 'AI can make mistakes. Check the dates and choose what works for you.';
+const DISCLAIMER = 'This suggestion follows a few simple rules, not a prediction. Check the dates and choose what works for you.';
 
 function latestAttemptFor(subjectId, attempts) {
   return attempts
@@ -110,7 +110,7 @@ export function recommendStudyPlan({ tasks = [], quizAttempts = [], availableMin
       title: task.title,
       subjectId: task.subjectId,
       subjectName: task.subjectName || 'Study task',
-      subjectColor: task.subjectColor || '#6d63d9',
+      subjectColor: task.subjectColor || '#35614d',
       dueAt: task.dueAt || null,
       priority: task.priority || 'medium',
       estimatedMinutes: chosen.estimate,

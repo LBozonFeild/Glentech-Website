@@ -16,7 +16,7 @@ function seedDemoData(db) {
   const insertSubject = db.prepare(
     'INSERT INTO subjects (id, name, color, exam_date, weekly_goal_minutes) VALUES (?, ?, ?, ?, ?)',
   );
-  insertSubject.run('subject-math', 'Mathematics', '#6d63d9', dateOffset(6), 180);
+  insertSubject.run('subject-math', 'Mathematics', '#35614d', dateOffset(6), 180);
   insertSubject.run('subject-science', 'Science', '#2c9d81', dateOffset(10), 150);
 
   const insertTask = db.prepare(
@@ -100,7 +100,7 @@ export function createDatabase(filename = ':memory:') {
     CREATE TABLE IF NOT EXISTS subjects (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
-      color TEXT NOT NULL DEFAULT '#6d63d9',
+      color TEXT NOT NULL DEFAULT '#35614d',
       exam_date TEXT,
       weekly_goal_minutes INTEGER NOT NULL DEFAULT 0,
       archived INTEGER NOT NULL DEFAULT 0,

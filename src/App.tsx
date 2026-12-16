@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
 type DemoRole = 'student' | 'mentor';
+type AppearanceTheme = 'paper' | 'bluegraph' | 'rosewood';
 interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number }
+
+const appearanceThemes: Array<{ id: AppearanceTheme; label: string; accent: string }> = [
+  { id: 'paper', label: 'Paper & Ink', accent: '#35614d' },
+  { id: 'bluegraph', label: 'Blue Graph', accent: '#315e7b' },
+  { id: 'rosewood', label: 'Rosewood', accent: '#8f4f3a' },
+];
 
 const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'clock' }> = [
 
@@ -18,22 +25,21 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
-  today: { title: 'Your study space', subtitle: 'A little structure can make a big difference.' },
+  today: { title: 'Today at the desk', subtitle: 'Pick one thing to work on; the rest can wait.' },
   subjects: { title: 'My subjects', subtitle: 'Keep each class and its work together.' },
-  work: { title: 'My work', subtitle: 'See what is coming up and choose one next step.' },
-  learn: { title: 'My learning', subtitle: 'Review your notes, then check what you remember.' },
-  focus: { title: 'Focus mode', subtitle: 'Work on one task, then log the time you actually studied.' },
-  progress: { title: 'My progress', subtitle: 'Small steps add up. Here is how your study is going.' },
+  work: { title: 'My work', subtitle: 'The deadlines and weekly sessions you want to keep in view.' },
+  learn: { title: 'Notes & practice', subtitle: 'Review a note, then see what you remember.' },
+  focus: { title: 'Focus mode', subtitle: 'Choose a task, start the clock, and log the time you actually spend.' },
+  progress: { title: 'My progress', subtitle: 'A record of the work you have put in.' },
 };
 
-function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'sparkle' | 'calendar' | 'clock' | 'arrow' | 'plus' | 'checkmark'; size?: number }) {
+function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'calendar' | 'clock' | 'arrow' | 'plus' | 'checkmark'; size?: number }) {
   const shapes: Record<string, ReactNode> = {
     home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
     book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z" /><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h6" /></>,
     check: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 12 2.5 2.5L16 9" /></>,
     learn: <><path d="M3 5.5c3-1.6 6-.8 9 1.1v13c-3-1.9-6-2.7-9-1.1z" /><path d="M21 5.5c-3-1.6-6-.8-9 1.1v13c3-1.9 6-2.7 9-1.1z" /><path d="M6 9h3M15 9h3" /></>,
     chart: <><path d="M4 19V5M4 19h17" /><rect x="7" y="12" width="3" height="5" rx="1" /><rect x="13" y="8" width="3" height="9" rx="1" /><rect x="19" y="4" width="2" height="13" rx="1" /></>,
-    sparkle: <><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z" /><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
@@ -102,16 +108,51 @@ function dueLabel(value: string | null) {
   return formatDate(value);
 }
 
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 function readDisplayPreference(key: string) {
   try { return typeof window !== 'undefined' && window.localStorage.getItem(key) === 'true'; }
   catch { return false; }
+}
+
+function readAppearanceTheme(): AppearanceTheme {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-theme') : null;
+    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'paper';
+  } catch { return 'paper'; }
+}
+
+function readCustomAccent() {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-accent') : null;
+    return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved.toLowerCase() : '';
+  } catch { return ''; }
+}
+
+function darkenHexColor(hex: string) {
+  const channels = [1, 3, 5].map((offset) => Math.round(Number.parseInt(hex.slice(offset, offset + 2), 16) * 0.76));
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function relativeLuminance(hex: string) {
+  const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string) {
+  const [lighter, darker] = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function readableAccent(hex: string) {
+  let readable = hex;
+  for (let step = 0; step < 16 && contrastRatio(readable, '#fffdf5') < 4.5; step += 1) {
+    readable = darkenHexColor(readable);
+  }
+  return readable;
+}
+
+function contrastingInk(hex: string) {
+  return contrastRatio(hex, '#fffdf5') >= contrastRatio(hex, '#000000') ? '#fffdf5' : '#000000';
 }
 
 function readActiveFocusTimer(): ActiveFocusTimer | null {
@@ -154,8 +195,13 @@ function App() {
   const [demoRole, setDemoRole] = useState<DemoRole>('student');
   const [largeText, setLargeText] = useState(() => readDisplayPreference('studyspace-large-text'));
   const [highContrast, setHighContrast] = useState(() => readDisplayPreference('studyspace-high-contrast'));
+  const [appearanceTheme, setAppearanceTheme] = useState<AppearanceTheme>(readAppearanceTheme);
+  const [customAccent, setCustomAccent] = useState(readCustomAccent);
   const [activeFocus, setActiveFocus] = useState<ActiveFocusTimer | null>(readActiveFocusTimer);
   const [focusNow, setFocusNow] = useState(Date.now());
+  const [marginNoteOpen, setMarginNoteOpen] = useState(false);
+  const homeTapCount = useRef(0);
+  const homeTapTimeout = useRef<number | null>(null);
 
   const loadData = useCallback(async (showLoading = true): Promise<boolean> => {
     if (showLoading) setLoading(true);
@@ -184,12 +230,24 @@ function App() {
   const getGradeSummary = useCallback((targetGrade: number) => api.gradeSummary(targetGrade), []);
 
   useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => () => {
+    if (homeTapTimeout.current !== null) window.clearTimeout(homeTapTimeout.current);
+  }, []);
   useEffect(() => {
     try { window.localStorage.setItem('studyspace-large-text', String(largeText)); } catch { /* Preferences are optional. */ }
   }, [largeText]);
   useEffect(() => {
     try { window.localStorage.setItem('studyspace-high-contrast', String(highContrast)); } catch { /* Preferences are optional. */ }
   }, [highContrast]);
+  useEffect(() => {
+    try { window.localStorage.setItem('studyspace-theme', appearanceTheme); } catch { /* Theme preferences are optional. */ }
+  }, [appearanceTheme]);
+  useEffect(() => {
+    try {
+      if (customAccent) window.localStorage.setItem('studyspace-accent', customAccent);
+      else window.localStorage.removeItem('studyspace-accent');
+    } catch { /* Theme preferences are optional. */ }
+  }, [customAccent]);
   useEffect(() => {
     try {
       if (activeFocus) window.localStorage.setItem('studyspace-active-focus', JSON.stringify(activeFocus));
@@ -209,6 +267,22 @@ function App() {
     if (!subjects.some((subject) => subject.id === planSubject)) setPlanSubject('');
     if (filterSubject !== 'all' && !subjects.some((subject) => subject.id === filterSubject)) setFilterSubject('all');
   }, [subjects, learnSubject, planSubject, filterSubject]);
+
+  function handleHomeClick() {
+    setScreen('today');
+    if (homeTapTimeout.current !== null) window.clearTimeout(homeTapTimeout.current);
+    homeTapCount.current += 1;
+    if (homeTapCount.current >= 5) {
+      homeTapCount.current = 0;
+      homeTapTimeout.current = null;
+      setMarginNoteOpen(true);
+      return;
+    }
+    homeTapTimeout.current = window.setTimeout(() => {
+      homeTapCount.current = 0;
+      homeTapTimeout.current = null;
+    }, 1_500);
+  }
 
   async function runAction<T>(action: () => Promise<T>, successMessage: string): Promise<T> {
     setNotice('');
@@ -332,11 +406,22 @@ function App() {
   const page = pageCopy[screen];
   const activeTasks = tasks.filter((task) => task.status !== 'done');
   const completedToday = progress?.tasks.completed ?? 0;
+  const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
+  const appearanceStyle = {
+    '--user-accent': activeAccent,
+    '--user-accent-dark': readableAccent(activeAccent),
+    '--user-accent-on': contrastingInk(activeAccent),
+    '--user-accent-text': readableAccent(activeAccent),
+  } as CSSProperties;
 
   return (
-    <div className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''}`}>
+    <div
+      className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''}`}
+      data-theme={appearanceTheme}
+      style={appearanceStyle}
+    >
       <aside className="sidebar" aria-label="Main navigation">
-        <button className="brand" type="button" onClick={() => setScreen('today')} aria-label="StudySpace home">
+        <button className="brand" type="button" onClick={handleHomeClick} aria-label="StudySpace home">
           <span className="brand-mark"><Icon name="learn" size={22} /></span>
           <span className="brand-name">study<span>space</span></span>
         </button>
@@ -348,7 +433,7 @@ function App() {
               className={`nav-item ${screen === item.id ? 'active' : ''}`}
               key={item.id}
               type="button"
-              onClick={() => setScreen(item.id)}
+              onClick={item.id === 'today' ? handleHomeClick : () => setScreen(item.id)}
               aria-label={item.label}
               aria-current={screen === item.id ? 'page' : undefined}
             >
@@ -361,9 +446,9 @@ function App() {
 
         <div className="sidebar-spacer" />
         <div className="sidebar-tip">
-          <div className="tip-icon"><Icon name="sparkle" size={18} /></div>
-          <strong>Small steps count</strong>
-          <p>Pick one thing. Give it your attention. That is progress.</p>
+          <div className="tip-icon"><Icon name="book" size={18} /></div>
+          <strong>A note for later</strong>
+          <p>If your focus wanders, pause. You can come back to one question.</p>
         </div>
         <div className="sidebar-profile">
           <div className="avatar">S</div>
@@ -376,8 +461,8 @@ function App() {
         <header className="topbar">
           <div>
             <p className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
-            <h1>{demoRole === 'mentor' ? 'Teacher / parent view' : screen === 'today' ? `${greeting()}, student` : page.title}</h1>
-            <p className="topbar-subtitle">{demoRole === 'mentor' ? 'A read-only look at the sample student’s study progress.' : screen === 'today' ? 'Ready for one good study step?' : page.subtitle}</p>
+            <h1>{demoRole === 'mentor' ? 'Teacher / parent view' : page.title}</h1>
+            <p className="topbar-subtitle">{demoRole === 'mentor' ? 'A read-only look at the sample student’s study progress.' : page.subtitle}</p>
           </div>
           <div className="topbar-actions">
             {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => { setDemoRole('student'); setScreen('focus'); }}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
@@ -385,12 +470,15 @@ function App() {
             <details className="display-settings">
               <summary className="button button-quiet button-small">Display</summary>
               <div className="display-settings-panel">
+                <label className="field appearance-theme-field"><span>Theme</span><select aria-label="Theme" value={appearanceTheme} onChange={(event) => setAppearanceTheme(event.target.value as AppearanceTheme)}>{appearanceThemes.map((theme) => <option value={theme.id} key={theme.id}>{theme.label}</option>)}</select></label>
+                <div className="field appearance-accent-field"><span>Accent color</span><div className="appearance-accent-row"><input className="appearance-color-input" type="color" aria-label="Accent color" value={activeAccent} onChange={(event) => setCustomAccent(event.target.value.toLowerCase())} /><code>{activeAccent.toUpperCase()}</code><button className="text-action appearance-reset" type="button" onClick={() => setCustomAccent('')} disabled={!customAccent}>Reset</button></div></div>
+                <hr className="appearance-divider" />
                 <label className="display-option"><input type="checkbox" checked={largeText} onChange={(event) => setLargeText(event.target.checked)} /><span>Large text</span></label>
                 <label className="display-option"><input type="checkbox" checked={highContrast} onChange={(event) => setHighContrast(event.target.checked)} /><span>High contrast</span></label>
-                <p>Saved in this browser only.</p>
+                <p>Appearance is saved in this browser.</p>
               </div>
             </details>
-            <div className="topbar-badge"><span className="status-dot" /> Sample workspace</div>
+            <div className="topbar-badge"><span className="status-dot" /> Fictional demo data</div>
           </div>
         </header>
 
@@ -432,8 +520,13 @@ function App() {
           </div>
         )}
 
-        <footer className="page-footer"><span>Made for focused, kinder study sessions.</span><span>AI suggestions can be wrong — check your class materials.</span></footer>
+        <footer className="page-footer"><span>A notebook for the work in front of you.</span><span>Use class notes and your own judgment as the source of truth.</span></footer>
       </main>
+      {marginNoteOpen && <div className="margin-note-toast" role="status" aria-live="polite">
+        <span className="margin-note-label">FOUND IN THE MARGIN</span>
+        <p>Take a breath, get a drink, then come back to one question.</p>
+        <button type="button" aria-label="Dismiss margin note" onClick={() => setMarginNoteOpen(false)}>×</button>
+      </div>}
     </div>
   );
 }
@@ -455,37 +548,37 @@ function TodayScreen({
     <>
       <section className="welcome-row">
         <div>
-          <p className="eyebrow">YOUR NEXT STEP, MADE SIMPLE</p>
-          <h2>Make room for what matters.</h2>
-          <p className="muted-copy">Your subjects, deadlines, and study notes — together in one calm space.</p>
+          <p className="eyebrow">TODAY'S PAGE</p>
+          <h2>Start with what’s in front of you.</h2>
+          <p className="muted-copy">A few class tasks and notes. Everything else can wait.</p>
         </div>
         <div className="week-pill"><span className="week-pill-icon"><Icon name="calendar" size={17} /></span><span><small>OPEN WORK</small><strong>{openTasks.length} tasks to focus on</strong></span></div>
       </section>
 
       <section className="quick-start-strip" aria-label="How to get started">
-        <span className="quick-start-number">3 STEPS</span>
-        <div className="quick-start-copy"><strong>New here? Start in under a minute.</strong><p>Choose a subject, add a due task, then review a note or try the checked quiz.</p></div>
-        <button className="text-action" type="button" onClick={onGoToSubjects}>Begin with subjects <Icon name="arrow" size={15} /></button>
+        <span className="quick-start-number">START HERE</span>
+        <div className="quick-start-copy"><strong>Just getting set up?</strong><p>Add a subject and one piece of work. Notes and quizzes can come later.</p></div>
+        <button className="text-action" type="button" onClick={onGoToSubjects}>Add a subject <Icon name="arrow" size={15} /></button>
       </section>
 
       <section className="stats-grid" aria-label="Study overview">
         <StatCard label="Open tasks" value={String(progress?.tasks.open ?? 0)} detail="Across your subjects" icon="check" tone="lavender" />
-        <StatCard label="Completed" value={String(completedToday)} detail={`${completionRate}% overall completion`} icon="chart" tone="mint" />
-        <StatCard label="Quiz accuracy" value={progress?.quizAccuracy === null || progress?.quizAccuracy === undefined ? '—' : `${progress.quizAccuracy}%`} detail="From saved practice" icon="learn" tone="peach" />
+        <StatCard label="Done" value={String(completedToday)} detail={`${completionRate}% of all tasks`} icon="chart" tone="mint" />
+        <StatCard label="Quiz average" value={progress?.quizAccuracy === null || progress?.quizAccuracy === undefined ? '—' : `${progress.quizAccuracy}%`} detail="From saved practice" icon="learn" tone="peach" />
       </section>
 
       <div className="dashboard-grid">
-        <section className="panel ai-panel">
+        <section className="panel study-helper-panel">
           <div className="panel-heading">
-            <div className="assistant-mark"><Icon name="sparkle" size={21} /></div>
-            <div><div className="panel-kicker">YOUR STUDY HELPER <span className="beta-tag">SMART SUGGESTION</span></div><h2>What should I study now?</h2></div>
+            <div className="assistant-mark"><Icon name="arrow" size={21} /></div>
+            <div><div className="panel-kicker">STUDY HELPER · RULE-BASED</div><h2>Need a place to start?</h2></div>
           </div>
-          <p className="panel-description">Tell me how much time you have. I’ll look at your open tasks and recent practice, then explain the suggestion.</p>
+          <p className="panel-description">Choose how much time you have. The helper finds a task that fits and shows why.</p>
           <div className="planner-controls">
             <label className="field compact-field"><span>Available time</span><select value={availableMinutes} onChange={(event) => onAvailableMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option><option value={60}>1 hour</option></select></label>
             <label className="field compact-field"><span>Subject <em>(optional)</em></span><select value={selectedSubject} onChange={(event) => onSelectedSubject(event.target.value)}><option value="">Any subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
             <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading || subjects.length === 0}>
-              {planLoading ? <><span className="button-spinner" /> Thinking…</> : <><Icon name="sparkle" size={17} /> Find my next step</>}
+              {planLoading ? <><span className="button-spinner" /> Checking your list…</> : <><Icon name="arrow" size={17} /> Find a next step</>}
             </button>
           </div>
           {plan && <div className={`recommendation ${plan.kind === 'empty' ? 'recommendation-empty' : ''}`} aria-live="polite">
@@ -494,9 +587,9 @@ function TodayScreen({
               <ul className="reason-list">{plan.rationale.map((reason) => <li key={reason}>{reason}</li>)}</ul>
               {plan.task && <button className="text-action" type="button" onClick={() => onOpenLearn(plan.task!.subjectId)}>Open learning space <Icon name="arrow" size={15} /></button>}
             </>}
-            <p className="ai-disclaimer">{plan.disclaimer} This rule-based helper uses your real tasks and study results.</p>
+            <p className="planner-disclaimer">{plan.disclaimer} This suggestion uses your saved tasks and recent practice.</p>
           </div>}
-          {!plan && <div className="helper-prompt"><span className="helper-prompt-icon"><Icon name="clock" size={16} /></span><span>Your suggestion adapts to your schedule and study history.</span></div>}
+          {!plan && <div className="helper-prompt"><span className="helper-prompt-icon"><Icon name="clock" size={16} /></span><span>Based on your open tasks and recent practice.</span></div>}
         </section>
 
         <section className="panel subjects-panel">
@@ -535,7 +628,7 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
     const form = event.currentTarget;
     const data = new FormData(form);
     const name = String(data.get('name') || '').trim();
-    const color = String(data.get('color') || '#6d63d9');
+    const color = String(data.get('color') || '#35614d');
     if (!name) { setFormError('Add a subject name first.'); return; }
     setSaving(true);
     setFormError('');
@@ -551,12 +644,12 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
 
   return (
     <>
-      <section className="page-intro"><div><p className="eyebrow">BUILD YOUR STUDY SPACE</p><h2>One home for every class.</h2><p className="muted-copy">Add the subjects you’re studying. Your work and notes can connect back to them.</p></div><div className="intro-art"><Icon name="book" size={35} /></div></section>
+      <section className="page-intro"><div><p className="eyebrow">SUBJECT INDEX</p><h2>One page for each class.</h2><p className="muted-copy">Add the classes you’re taking. Keep their work and notes close at hand.</p></div><div className="intro-art"><Icon name="book" size={35} /></div></section>
       <section className="panel form-panel">
         <div className="section-heading"><div><p className="panel-kicker">QUICK SETUP</p><h2>Add a subject</h2></div></div>
         <form className="inline-form subject-form" onSubmit={(event) => void submit(event)}>
           <label className="field"><span>Subject name</span><input name="name" placeholder="e.g. Mathematics" maxLength={60} required /></label>
-          <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#6d63d9" aria-label="Subject color" /></label>
+          <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#35614d" aria-label="Subject color" /></label>
           <button className="button button-primary" type="submit" disabled={saving}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
@@ -962,7 +1055,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
 
   return (
     <>
-      <section className="page-intro learn-intro"><div><p className="eyebrow">LEARN A LITTLE, REMEMBER A LOT</p><h2>Study from your own space.</h2><p className="muted-copy">Choose a subject to review a note and try a short, team-checked quiz.</p></div><div className="intro-art intro-art-mint"><Icon name="learn" size={35} /></div></section>
+      <section className="page-intro learn-intro"><div><p className="eyebrow">THE REVIEW DESK</p><h2>Keep notes beside a short check.</h2><p className="muted-copy">Choose a subject, revisit a note, then practise with checked sample questions.</p></div><div className="intro-art intro-art-mint"><Icon name="learn" size={35} /></div></section>
       <div className="learn-toolbar"><label className="field learn-subject-select"><span>Choose a subject</span><select value={selectedSubject} onChange={(event) => { onSelectedSubject(event.target.value); setPracticeTopic(''); resetPractice(); }} disabled={!subjects.length || practiceLoading || hardControlsLocked}><option value="" disabled>Select a subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
         {selected && <span className="subject-chip"><span className="subject-color" style={{ backgroundColor: selected.color }} />{selected.name}</span>}
       </div>
@@ -979,13 +1072,13 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
             {currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
           </section>
           <section className="panel quiz-panel">
-            <div className="panel-heading"><div className="quiz-mark"><Icon name="sparkle" size={20} /></div><div><p className="panel-kicker">ADAPTIVE PRACTICE <span className="beta-tag">RULE-BASED</span></p><h2>Build a smart quiz</h2></div></div>
+            <div className="panel-heading"><div className="quiz-mark"><Icon name="book" size={20} /></div><div><p className="panel-kicker">PRACTICE BUILDER · RULE-BASED</p><h2>Make a practice set</h2></div></div>
             <p className="panel-description">Enter a topic, or let the practice helper use your latest missed topic to pick from the team-checked question bank.</p>
             <div className="practice-controls">
               <label className="field"><span>Topic to practise <em>(optional)</em></span><input value={practiceTopic} maxLength={120} placeholder="e.g. fractions or cell parts" disabled={practiceLoading || hardControlsLocked} onChange={(event) => { setPracticeTopic(event.target.value); resetPractice(); }} /></label>
               <label className="hard-mode-toggle"><input type="checkbox" checked={hardMode} disabled={practiceLoading || hardControlsLocked} onChange={(event) => { setHardMode(event.target.checked); resetPractice(); }} /><span><strong>Hard mode</strong><small>Harder checked questions · 60 seconds</small></span></label>
             </div>
-            <button className="button button-soft full-button" type="button" onClick={() => void buildPracticeSet()} disabled={practiceLoading || !selected || hardControlsLocked}>{practiceLoading ? 'Choosing questions…' : <><Icon name="sparkle" size={16} />Choose my questions</>}</button>
+            <button className="button button-soft full-button" type="button" onClick={() => void buildPracticeSet()} disabled={practiceLoading || !selected || hardControlsLocked}>{practiceLoading ? 'Choosing questions…' : <><Icon name="book" size={16} />Choose my questions</>}</button>
             {practiceFocus && <div className="practice-rationale"><strong>{practiceFocus.rationale}</strong><p>Saving this result feeds your Study Helper, so future task suggestions can respond to your practice.</p><small>{practiceFocus.disclaimer}</small></div>}
             {quizError && <p className="form-error" role="alert">{quizError}</p>}
             {questions.length === 0 ? <div className="quiz-empty"><span className="quiz-empty-icon"><Icon name="learn" size={20} /></span><strong>{practiceFocus ? 'No matching reviewed questions' : 'Choose a practice focus'}</strong><p>{practiceFocus ? 'Try one of the listed topics, or turn off Hard mode to see the regular reviewed set.' : 'The helper uses your entered topic or latest quiz result to pick a checked set.'}</p></div> : <>
@@ -1048,7 +1141,7 @@ function MentorScreen({ progress, tasks, attempts, subjects, focusSessions }: {
       <section className="panel mentor-work-panel"><div className="section-heading"><div><p className="panel-kicker">UP NEXT</p><h2>Work to check in on</h2></div><span className="section-count">{openTasks.length}</span></div>
         {openTasks.length === 0 ? <EmptyState title="No open tasks" copy="There is no current work to review." /> : <div className="mentor-task-list">{openTasks.map((task) => <article className="mentor-task-row" key={task.id}><span className="subject-dot" style={{ backgroundColor: task.subjectColor }} /><div><strong>{task.title}</strong><span>{task.subjectName} · {dueLabel(task.dueAt)}</span></div><span className={`priority priority-${task.priority}`}>{task.priority}</span></article>)}</div>}
       </section>
-      <p className="projection-note"><Icon name="sparkle" size={16} /> This teacher/parent view is a demo role only. All records are fictional sample data; there are no real accounts.</p>
+      <p className="projection-note"><Icon name="chart" size={16} /> This teacher/parent view is a demo role only. All records are fictional sample data; there are no real accounts.</p>
     </>
   );
 }
@@ -1175,11 +1268,11 @@ function GradeTrackerPanel({ subjects, grades, onCreateGrade, onDeleteGrade, onG
           const subjectGrades = grades.filter((grade) => grade.subjectId === summary.subjectId);
           return <article className="grade-subject-card" key={summary.subjectId}>
             <div className="grade-subject-heading">
-              <span className="subject-color" style={{ backgroundColor: subject?.color || '#6d63d9' }} />
+              <span className="subject-color" style={{ backgroundColor: subject?.color || '#35614d' }} />
               <div className="grade-subject-name"><h3>{summary.subjectName}</h3><span>{summary.assessmentCount} recorded {summary.assessmentCount === 1 ? 'assessment' : 'assessments'}</span></div>
               <div className="grade-current-value"><strong>{summary.currentGrade === null ? '—' : `${summary.currentGrade}%`}</strong><span>current grade</span></div>
             </div>
-            <div className="grade-weight-progress"><div className="subject-progress-label"><span>Course weight recorded</span><strong>{summary.gradedWeight}%</strong></div><div className="progress-track"><span style={{ width: `${summary.gradedWeight}%`, backgroundColor: subject?.color || '#6d63d9' }} /></div></div>
+            <div className="grade-weight-progress"><div className="subject-progress-label"><span>Course weight recorded</span><strong>{summary.gradedWeight}%</strong></div><div className="progress-track"><span style={{ width: `${summary.gradedWeight}%`, backgroundColor: subject?.color || '#35614d' }} /></div></div>
             <div className="grade-projection" role="status">
               <strong>Target: {targetGrade}% overall</strong>
               {summary.requiredAverage === null ? <p>{summary.currentGrade !== null && summary.currentGrade >= targetGrade ? 'All course weight is recorded and this target is reached.' : `All course weight is recorded. The entered grade is ${summary.currentGrade ?? 'not available'}%.`}</p> : summary.requiredAverage <= 0 ? <p>This target is already covered by entered scores; even a 0% average on the remaining {summary.remainingWeight}% would keep it in reach.</p> : summary.requiredAverage > 100 ? <p>This target would require {summary.requiredAverage}% across the remaining {summary.remainingWeight}% — above 100%, so it is not reachable from the entered scores alone.</p> : <p>Aim for about <b>{summary.requiredAverage}%</b> average across the remaining <b>{summary.remainingWeight}%</b> of the course.</p>}
@@ -1222,13 +1315,13 @@ function ProgressScreen({ progress, attempts, subjects, grades, onCreateGrade, o
           {!progress?.subjects.length ? <EmptyState title="Progress will build here" copy="Finish a task or save a quiz result to see your study overview." /> : <div className="subject-progress-list">{progress.subjects.map((item) => <article className="subject-progress-row" key={item.id}><div className="subject-progress-top"><span><span className="subject-color" style={{ backgroundColor: item.color }} />{item.name}</span><strong>{item.taskProgress}%</strong></div><div className="progress-track"><span style={{ width: `${item.taskProgress}%`, backgroundColor: item.color }} /></div><div className="subject-progress-foot"><span>{item.completedTasks} of {item.taskCount} tasks complete</span><span>{item.quizAccuracy === null ? 'No quiz yet' : `${item.quizAccuracy}% quiz accuracy`}</span></div></article>)}</div>}
         </section>
         <section className="panel recent-panel"><div className="section-heading"><div><p className="panel-kicker">PRACTICE HISTORY</p><h2>Recent quizzes</h2></div></div>
-          {latestAttempts.length === 0 ? <EmptyState title="No saved quizzes yet" copy="Try a quick check in My Learning to start your history." /> : <div className="recent-list">{latestAttempts.map((attempt) => <article className="recent-row" key={attempt.id}><div className="recent-score-icon"><Icon name="learn" size={17} /></div><div><strong>{attempt.topic || 'Quick practice'}</strong><span>{subjects.find((subject) => subject.id === attempt.subjectId)?.name || 'Subject'} · {formatDate(attempt.createdAt, { month: 'short', day: 'numeric' })}</span></div><b>{attempt.score}/{attempt.totalQuestions}</b></article>)}</div>}
+          {latestAttempts.length === 0 ? <EmptyState title="No saved quizzes yet" copy="Try a quick check in Notes & practice to start your history." /> : <div className="recent-list">{latestAttempts.map((attempt) => <article className="recent-row" key={attempt.id}><div className="recent-score-icon"><Icon name="learn" size={17} /></div><div><strong>{attempt.topic || 'Quick practice'}</strong><span>{subjects.find((subject) => subject.id === attempt.subjectId)?.name || 'Subject'} · {formatDate(attempt.createdAt, { month: 'short', day: 'numeric' })}</span></div><b>{attempt.score}/{attempt.totalQuestions}</b></article>)}</div>}
         </section>
       </div>
       <section className="panel study-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus minutes · last 7 days</h2></div></div>
         {weeklyFocusMinutes === 0 ? <EmptyState title="No focus time logged in the last seven days" copy="Use Focus mode to track a real study session; your chart will update here." /> : <StudyHabitChart week={progress?.focus.week ?? []} />}
       </section>
-      <p className="projection-note"><Icon name="sparkle" size={16} /> These numbers come from tasks, quiz results, and focus sessions saved in this fictional sample workspace. They are not grades or predictions.</p>
+      <p className="projection-note"><Icon name="chart" size={16} /> These numbers come from tasks, quiz results, and focus sessions saved in this fictional sample workspace. They are not grades or predictions.</p>
     </>
   );
 }
