@@ -18,7 +18,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs the React/jsdom user-journey tests plus the backend, subject-catalog, and SQLite tests. The UI tests exercise account registration, logout, expired-session handling, the focused Today dashboard, accessible controls, appearance preferences, CAIE O Level subject selection, task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+`npm test` runs the React/jsdom user-journey tests, API error-diagnostic tests, and backend, subject-catalog, and SQLite tests. The UI tests exercise account registration, logout, expired-session handling, the focused Today dashboard, accessible controls, appearance preferences, CAIE O Level subject selection, task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
 
 ## Student accounts and data safety
 

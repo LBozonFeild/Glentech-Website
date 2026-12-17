@@ -6,20 +6,46 @@ export interface AuthResult {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-    ...init,
-    headers: {
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-  });
+  const method = (init?.method || 'GET').toUpperCase();
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...init,
+      headers: {
+        ...(init?.body ? { 'content-type': 'application/json' } : {}),
+        ...init?.headers,
+      },
+    });
+  } catch (cause) {
+    const reason = cause instanceof Error && cause.message ? ` (${cause.message})` : '';
+    const error = new Error(`Could not reach ${method} ${path}. Check the connection to StudySpace and try again${reason}.`);
+    Object.assign(error, { status: 0, cause });
+    throw error;
+  }
 
   if (response.status === 204) return undefined as T;
-  const body = await response.json().catch(() => ({}));
+  const responseText = await response.text().catch(() => '');
+  let body: unknown = {};
+  try {
+    body = responseText ? JSON.parse(responseText) as unknown : {};
+  } catch {
+    const detail = response.headers.get('content-type')?.includes('text/html')
+      ? 'The server returned a web page instead of API JSON; check that the /api proxy is running.'
+      : 'The server returned an invalid response instead of API JSON.';
+    const error = new Error(`${method} ${path} failed with HTTP ${response.status}. ${detail}`);
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
   if (!response.ok) {
-    const error = new Error(typeof body.error === 'string' ? body.error : 'Something went wrong. Please try again.');
+    const serverMessage = body && typeof body === 'object' && 'error' in body
+      ? (body as { error?: unknown }).error
+      : null;
+    const message = typeof serverMessage === 'string'
+      ? serverMessage
+      : `${response.statusText || 'Request failed'} (HTTP ${response.status}).`;
+    const error = new Error(`${method} ${path}: ${message}`);
     Object.assign(error, { status: response.status });
     throw error;
   }

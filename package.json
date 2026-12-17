@@ -11,7 +11,7 @@
     "dev:server": "node --watch server/index.js",
     "dev:web": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run --environment jsdom src/App.test.tsx && node --test server/*.test.js",
+    "test": "vitest run --environment jsdom src/App.test.tsx src/api.test.ts && node --test server/*.test.js",
     "visual:check": "node scripts/visual-check.mjs",
     "start": "node server/index.js"
   },
