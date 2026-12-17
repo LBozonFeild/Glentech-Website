@@ -416,6 +416,37 @@ test('study-plan endpoint bases its result on open tasks and includes its reason
   });
 });
 
+test('study plan can ask Gemini for connected coaching without exposing the key in the URL', async () => {
+  await withServer(async (baseUrl) => {
+    const sessionFetch = globalThis.fetch;
+    let capturedKey = '';
+    globalThis.fetch = async (input, init = {}) => {
+      if (String(input).includes('generativelanguage.googleapis.com')) {
+        capturedKey = new Headers(init.headers).get('x-goog-api-key') ?? '';
+        return new Response(JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ coachingNote: 'Start with the overdue task, then review your missed topic.' }) }] } }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return sessionFetch(input, init);
+    };
+    try {
+      const response = await fetch(`${baseUrl}/api/assistant/study-plan`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ availableMinutes: 25, geminiApiKey: 'AIza-test-only' }),
+      });
+      assert.equal(response.status, 200);
+      const plan = await response.json();
+      assert.equal(plan.aiProvider, 'gemini');
+      assert.match(plan.aiGuidance, /overdue task/i);
+      assert.equal(capturedKey, 'AIza-test-only');
+      assert.equal(JSON.stringify(plan).includes('AIza-test-only'), false);
+    } finally {
+      globalThis.fetch = sessionFetch;
+    }
+  });
+});
+
 test('adaptive practice focus uses a student topic or saved missed topics', async () => {
   await withServer(async (baseUrl) => {
     const typed = await fetch(`${baseUrl}/api/assistant/practice-focus`, {

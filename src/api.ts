@@ -190,7 +190,7 @@ export const api = {
   gradeSummary: (targetGrade: number) =>
     request<GradeSummary[]>(`/api/grade-summary?targetGrade=${encodeURIComponent(targetGrade)}`),
   progress: () => request<Progress>('/api/progress'),
-  studyPlan: (input: { availableMinutes: number; subjectId?: string }) =>
+  studyPlan: (input: { availableMinutes: number; subjectId?: string; geminiApiKey?: string }) =>
     request<StudyPlan>('/api/assistant/study-plan', { method: 'POST', body: JSON.stringify(input) }),
   practiceFocus: (input: { subjectId: string; topic?: string }) =>
     request<PracticeFocus>('/api/assistant/practice-focus', { method: 'POST', body: JSON.stringify(input) }),

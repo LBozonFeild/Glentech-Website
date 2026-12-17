@@ -166,6 +166,9 @@ export interface StudyPlan {
   task: Pick<Task, 'id' | 'title' | 'subjectId' | 'subjectName' | 'subjectColor' | 'dueAt' | 'priority' | 'estimatedMinutes'> | null;
   suggestedMinutes: number | null;
   practiceTopic?: string | null;
+  aiGuidance?: string | null;
+  aiNotice?: string;
+  aiProvider?: 'gemini';
   rationale: string[];
   message: string;
   disclaimer: string;

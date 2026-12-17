@@ -124,6 +124,11 @@ function readDisplayPreference(key: string) {
   catch { return false; }
 }
 
+function readGeminiApiKey() {
+  try { return typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-gemini-api-key') ?? '' : ''; }
+  catch { return ''; }
+}
+
 function readAppearanceTheme(): AppearanceTheme {
   try {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-theme') : null;
@@ -303,6 +308,8 @@ function App() {
   const [highContrast, setHighContrast] = useState(() => readDisplayPreference('studyspace-high-contrast'));
   const [appearanceTheme, setAppearanceTheme] = useState<AppearanceTheme>(readAppearanceTheme);
   const [customAccent, setCustomAccent] = useState(readCustomAccent);
+  const [geminiApiKey, setGeminiApiKey] = useState(readGeminiApiKey);
+  const [showGeminiApiKey, setShowGeminiApiKey] = useState(false);
   const [activeFocus, setActiveFocus] = useState<ActiveFocusTimer | null>(null);
   const [focusNow, setFocusNow] = useState(Date.now());
   const [marginNoteOpen, setMarginNoteOpen] = useState(false);
@@ -445,6 +452,13 @@ function App() {
   useEffect(() => {
     try { window.localStorage.setItem('studyspace-theme', appearanceTheme); } catch { /* Theme preferences are optional. */ }
   }, [appearanceTheme]);
+
+  useEffect(() => {
+    try {
+      if (geminiApiKey) window.localStorage.setItem('studyspace-gemini-api-key', geminiApiKey);
+      else window.localStorage.removeItem('studyspace-gemini-api-key');
+    } catch { /* The Study Helper still works without persistent browser storage. */ }
+  }, [geminiApiKey]);
   useEffect(() => {
     try {
       if (customAccent) window.localStorage.setItem('studyspace-accent', customAccent);
@@ -519,6 +533,7 @@ function App() {
       const result = await api.studyPlan({
         availableMinutes: studyMinutes,
         ...(planSubject ? { subjectId: planSubject } : {}),
+        ...(geminiApiKey.trim() ? { geminiApiKey: geminiApiKey.trim() } : {}),
       });
       setPlan(result);
     } catch (planError) {
@@ -692,7 +707,7 @@ function App() {
           <div className="topbar-actions">
             {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => setScreen('focus')}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
             <details className="display-settings">
-              <summary className="button button-quiet button-small">Display</summary>
+              <summary className="button button-quiet button-small">Settings</summary>
               <div className="display-settings-panel">
                 <label className="field appearance-theme-field"><span>Theme</span><select aria-label="Theme" value={appearanceTheme} onChange={(event) => setAppearanceTheme(event.target.value as AppearanceTheme)}>{appearanceThemes.map((theme) => <option value={theme.id} key={theme.id}>{theme.label}</option>)}</select></label>
                 <div className="field appearance-accent-field"><span>Accent color</span><div className="appearance-accent-row"><input className="appearance-color-input" type="color" aria-label="Accent color" value={activeAccent} onChange={(event) => setCustomAccent(event.target.value.toLowerCase())} /><code>{activeAccent.toUpperCase()}</code><button className="text-action appearance-reset" type="button" onClick={() => setCustomAccent('')} disabled={!customAccent}>Reset</button></div></div>
@@ -700,6 +715,16 @@ function App() {
                 <label className="display-option"><input type="checkbox" checked={largeText} onChange={(event) => setLargeText(event.target.checked)} /><span>Large text</span></label>
                 <label className="display-option"><input type="checkbox" checked={highContrast} onChange={(event) => setHighContrast(event.target.checked)} /><span>High contrast</span></label>
                 <p>Appearance is saved in this browser.</p>
+                <hr className="appearance-divider" />
+                <section className="gemini-settings" aria-label="Gemini study coach settings">
+                  <strong>Gemini study coach</strong>
+                  <label className="field"><span>Gemini API key <em>(optional)</em></span><div className="gemini-key-control">
+                    <input aria-label="Gemini API key" type={showGeminiApiKey ? 'text' : 'password'} autoComplete="off" maxLength={256} placeholder="Paste your API key" value={geminiApiKey} onChange={(event) => setGeminiApiKey(event.target.value)} />
+                    <button className="text-action" type="button" aria-label={showGeminiApiKey ? 'Hide Gemini API key' : 'Show Gemini API key'} aria-pressed={showGeminiApiKey} onClick={() => setShowGeminiApiKey((visible) => !visible)}>{showGeminiApiKey ? 'Hide' : 'Show'}</button>
+                  </div></label>
+                  <p>Your key stays in this browser and is sent to the StudySpace server only when you request a plan. The plan details and quiz topic are sent to Google Gemini. Without a key, the built-in helper is used.</p>
+                  {geminiApiKey && <button className="text-action gemini-key-remove" type="button" onClick={() => { setGeminiApiKey(''); setShowGeminiApiKey(false); }}>Remove API key</button>}
+                </section>
               </div>
             </details>
             <div className="topbar-badge"><span className="status-dot" /> Private student space</div>
@@ -726,6 +751,7 @@ function App() {
                 onSelectedSubject={setPlanSubject}
                 plan={plan}
                 planLoading={planLoading}
+                geminiEnabled={Boolean(geminiApiKey.trim())}
                 onRequestPlan={() => void requestStudyPlan()}
                 onOpenLearn={(subjectId) => { setLearnSubject(subjectId); setScreen('learn'); }}
                 onGoToWork={() => setScreen('work')}
@@ -754,11 +780,11 @@ function App() {
 
 function TodayScreen({
   subjects, tasks, availableMinutes, onAvailableMinutes, selectedSubject,
-  onSelectedSubject, plan, planLoading, onRequestPlan, onOpenLearn, onGoToWork, onGoToSubjects, onToggleTask,
+  onSelectedSubject, plan, planLoading, geminiEnabled, onRequestPlan, onOpenLearn, onGoToWork, onGoToSubjects, onToggleTask,
 }: {
   subjects: Subject[]; tasks: Task[]; availableMinutes: number;
   onAvailableMinutes: (minutes: number) => void; selectedSubject: string; onSelectedSubject: (id: string) => void;
-  plan: StudyPlan | null; planLoading: boolean; onRequestPlan: () => void;
+  plan: StudyPlan | null; planLoading: boolean; geminiEnabled: boolean; onRequestPlan: () => void;
   onOpenLearn: (subjectId: string) => void; onGoToWork: () => void; onGoToSubjects: () => void; onToggleTask: (task: Task) => void;
 }) {
   const nextTasks = tasks.filter((task) => task.status !== 'done').slice(0, 2);
@@ -782,7 +808,7 @@ function TodayScreen({
         {subjects.length > 0 && <section className="panel study-helper-panel">
           <div className="panel-heading">
             <div className="assistant-mark"><Icon name="arrow" size={21} /></div>
-            <div><div className="panel-kicker">STUDY HELPER · RULE-BASED</div><h2>Need a place to start?</h2></div>
+            <div><div className="panel-kicker">{geminiEnabled ? 'STUDY HELPER · GEMINI + RULES' : 'STUDY HELPER · RULE-BASED'}</div><h2>Need a place to start?</h2></div>
           </div>
           <p className="panel-description">I’ll combine deadlines, saved schedule conflicts, and recent quiz results to suggest a next step—and a review topic when one needs attention.</p>
           <div className="planner-controls">
@@ -794,6 +820,8 @@ function TodayScreen({
           </div>
           {plan && <div className={`recommendation ${plan.kind === 'empty' ? 'recommendation-empty' : ''}`} aria-live="polite">
             <div className="recommendation-title"><span className="recommendation-icon"><Icon name={plan.kind === 'empty' ? 'learn' : 'arrow'} size={18} /></span><div><strong>{plan.kind === 'recommendation' ? plan.task?.title : 'A fresh start'}</strong><span>{plan.kind === 'recommendation' ? `${plan.task?.subjectName} · about ${plan.suggestedMinutes} min` : plan.message}</span></div></div>
+            {plan.aiGuidance && <p className="gemini-guidance"><strong>Gemini coach:</strong> {plan.aiGuidance}</p>}
+            {plan.aiNotice && <p className="gemini-notice" role="status">{plan.aiNotice}</p>}
             {plan.kind === 'recommendation' && <>
               <ul className="reason-list">{plan.rationale.map((reason) => <li key={reason}>{reason}</li>)}</ul>
               {plan.practiceTopic && <p className="planner-practice-link">Practice focus from your latest quiz: <strong>{plan.practiceTopic}</strong></p>}

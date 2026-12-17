@@ -14,6 +14,7 @@ import { seedDemoData } from './database.js';
 import { choosePracticeFocus } from './practice-focus.js';
 import { summarizeGrades } from './grade-tracker.js';
 import { recommendStudyPlan } from './study-plan.js';
+import { generateGeminiCoachingNote, GeminiCoachError } from './gemini-coach.js';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json' with { type: 'json' };
 
 class InputError extends Error {}
@@ -529,6 +530,7 @@ export function createApp(db) {
   app.get('/api/health', (_request, response) => response.json({ status: 'ok' }));
   app.use('/api/auth/login', rateLimit(10, 'auth-login'));
   app.use('/api/auth/register', rateLimit(5, 'auth-register'));
+  app.use('/api/assistant/study-plan', rateLimit(10, 'ai-study-plan'));
 
   app.post('/api/auth/register', async (request, response, next) => {
     let transactionOpen = false;
@@ -1158,10 +1160,17 @@ export function createApp(db) {
     }
   });
 
-  app.post('/api/assistant/study-plan', (request, response, next) => {
+  app.post('/api/assistant/study-plan', async (request, response, next) => {
     try {
       const body = request.body ?? {};
       const availableMinutes = boundedInteger(body.availableMinutes, 'Available time', 5, 180, 25);
+      let geminiApiKey = '';
+      if (body.geminiApiKey !== undefined && body.geminiApiKey !== null) {
+        if (typeof body.geminiApiKey !== 'string' || body.geminiApiKey.length > 256) {
+          throw new InputError('Gemini API key must be 256 characters or fewer.');
+        }
+        geminiApiKey = body.geminiApiKey.trim();
+      }
       const subjectId = body.subjectId ? requiredText(body.subjectId, 'Subject', 80) : undefined;
       if (subjectId && !getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
       const result = recommendStudyPlan({
@@ -1170,6 +1179,16 @@ export function createApp(db) {
         availableMinutes,
         subjectId,
       });
+      if (!geminiApiKey || result.kind !== 'recommendation') return response.json(result);
+
+      try {
+        result.aiGuidance = await generateGeminiCoachingNote(geminiApiKey, result);
+        result.aiProvider = 'gemini';
+      } catch (error) {
+        result.aiNotice = error instanceof GeminiCoachError
+          ? error.message
+          : 'Gemini could not make a note right now. The built-in Study Helper suggestion is shown instead.';
+      }
       response.json(result);
     } catch (error) {
       next(error);

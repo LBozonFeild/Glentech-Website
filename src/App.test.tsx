@@ -245,7 +245,7 @@ describe('StudySpace user journeys', () => {
 
     expect(app.getAttribute('data-theme')).toBe('paper');
     expect(app.style.getPropertyValue('--user-accent')).toBe('#35614d');
-    await user.click(screen.getByText('Display'));
+    await user.click(screen.getByText('Settings'));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'bluegraph');
     fireEvent.change(screen.getByLabelText('Accent color'), { target: { value: '#bd482e' } });
 
@@ -261,13 +261,20 @@ describe('StudySpace user journeys', () => {
     expect(document.querySelector('.app-shell')?.getAttribute('data-theme')).toBe('bluegraph');
     expect((document.querySelector('.app-shell') as HTMLDivElement).style.getPropertyValue('--user-accent')).toBe('#bd482e');
 
-    await user.click(screen.getByText('Display'));
+    await user.click(screen.getByText('Settings'));
     await user.click(screen.getByRole('button', { name: 'Reset' }));
     expect((document.querySelector('.app-shell') as HTMLDivElement).style.getPropertyValue('--user-accent')).toBe('#315e7b');
     await waitFor(() => expect(window.localStorage.getItem('studyspace-accent')).toBeNull());
   });
 
-  it('uses the selected time and subject for a transparent Today study suggestion', async () => {
+  it('uses the selected time, subject, and saved Gemini key for a connected study suggestion', async () => {
+    window.localStorage.setItem('studyspace-gemini-api-key', 'AIza-example-key');
+    vi.mocked(api.studyPlan).mockResolvedValueOnce({
+      kind: 'recommendation', task, suggestedMinutes: 25, practiceTopic: 'Equivalent fractions',
+      aiGuidance: 'Review equations, then practise equivalent fractions.', aiProvider: 'gemini',
+      rationale: ['This task fits your available time.'], message: 'Try this next.',
+      disclaimer: 'This suggestion follows a few simple rules, not a prediction.',
+    });
     const user = userEvent.setup();
     await renderApp();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Available time' }), '45');
@@ -278,7 +285,30 @@ describe('StudySpace user journeys', () => {
     expect(screen.getByText(/simple rules, not a prediction/i)).toBeTruthy();
     expect(screen.getByText('Equivalent fractions')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Practice Equivalent fractions' })).toBeTruthy();
-    expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-biology' });
+    expect(screen.getByText(/Review equations, then practise equivalent fractions/i)).toBeTruthy();
+    expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-biology', geminiApiKey: 'AIza-example-key' });
+
+    await user.click(screen.getByText('Settings'));
+    const apiKeyInput = screen.getByLabelText('Gemini API key') as HTMLInputElement;
+    expect(apiKeyInput.value).toBe('AIza-example-key');
+    expect(apiKeyInput.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: 'Show Gemini API key' }));
+    expect(apiKeyInput.type).toBe('text');
+  });
+
+  it('lets a student save, reveal, and remove a Gemini API key in browser settings', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByText('Settings'));
+    const apiKeyInput = screen.getByLabelText('Gemini API key') as HTMLInputElement;
+    await user.type(apiKeyInput, 'AIza-browser-key');
+    await waitFor(() => expect(window.localStorage.getItem('studyspace-gemini-api-key')).toBe('AIza-browser-key'));
+    expect(apiKeyInput.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: 'Show Gemini API key' }));
+    expect(apiKeyInput.type).toBe('text');
+    await user.click(screen.getByRole('button', { name: 'Remove API key' }));
+    expect(apiKeyInput.value).toBe('');
+    expect(window.localStorage.getItem('studyspace-gemini-api-key')).toBeNull();
   });
 
   it('offers only official CAIE O Level choices and creates a selected subject', async () => {
