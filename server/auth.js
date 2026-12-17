@@ -69,7 +69,13 @@ export function readSessionCookie(cookieHeader) {
   return cookie ? cookie.slice(prefix.length) : '';
 }
 
-function arenaPreviewRequest(request) {
+export function readSessionToken(request) {
+  const authorization = String(request.headers.authorization || '');
+  const bearer = /^Bearer ([A-Za-z0-9_-]{1,128})$/i.exec(authorization);
+  return bearer?.[1] || readSessionCookie(request.headers.cookie);
+}
+
+export function isArenaPreviewRequest(request) {
   const hostValues = [request.headers.host, request.headers['x-forwarded-host']];
   try {
     if (request.headers.origin) hostValues.push(new URL(request.headers.origin).hostname);
@@ -78,18 +84,18 @@ function arenaPreviewRequest(request) {
 }
 
 function secureCookie(request) {
-  return arenaPreviewRequest(request)
+  return isArenaPreviewRequest(request)
     || request.secure
     || request.headers['x-forwarded-proto'] === 'https'
     || process.env.NODE_ENV === 'production';
 }
 
 function cookieSameSite(request) {
-  return arenaPreviewRequest(request) ? 'SameSite=None' : 'SameSite=Lax';
+  return isArenaPreviewRequest(request) ? 'SameSite=None' : 'SameSite=Lax';
 }
 
 export function sessionCookie(request, token, maxAgeSeconds) {
-  const preview = arenaPreviewRequest(request);
+  const preview = isArenaPreviewRequest(request);
   const attributes = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', cookieSameSite(request)];
   if (Number.isFinite(maxAgeSeconds)) attributes.push(`Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`);
   if (secureCookie(request)) attributes.push('Secure');
@@ -98,7 +104,7 @@ export function sessionCookie(request, token, maxAgeSeconds) {
 }
 
 export function clearSessionCookie(request) {
-  const preview = arenaPreviewRequest(request);
+  const preview = isArenaPreviewRequest(request);
   const attributes = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', cookieSameSite(request), 'Max-Age=0'];
   if (secureCookie(request)) attributes.push('Secure');
   if (preview) attributes.push('Partitioned');

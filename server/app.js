@@ -4,8 +4,9 @@ import {
   clearSessionCookie,
   hashPassword,
   hashSessionToken,
+  isArenaPreviewRequest,
   newSessionToken,
-  readSessionCookie,
+  readSessionToken,
   sessionCookie,
   verifyPassword,
 } from './auth.js';
@@ -444,7 +445,7 @@ function loginPassword(value) {
 
 function authenticatedUser(db, optional = false) {
   return (request, response, next) => {
-    const token = readSessionCookie(request.headers.cookie);
+    const token = readSessionToken(request);
     if (!token || token.length > 128) {
       if (optional) return response.json({ user: null });
       response.setHeader('Set-Cookie', clearSessionCookie(request));
@@ -477,7 +478,10 @@ function createSession(db, request, response, userId, rememberMe) {
     .run(hashSessionToken(token), userId, expiresAt);
   const maxAge = rememberMe ? Math.floor(lifetime / 1000) : undefined;
   response.setHeader('Set-Cookie', sessionCookie(request, token, maxAge));
-  return expiresAt;
+  return {
+    expiresAt,
+    previewSessionToken: isArenaPreviewRequest(request) ? token : undefined,
+  };
 }
 
 export function createApp(db) {
@@ -511,10 +515,14 @@ export function createApp(db) {
       db.prepare('INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)')
         .run(id, name, email, passwordHash);
       seedDemoData(db, id);
-      const expiresAt = createSession(db, request, response, id, rememberMe);
+      const session = createSession(db, request, response, id, rememberMe);
       db.exec('COMMIT;');
       transactionOpen = false;
-      response.status(201).json({ user: { id, name, email }, expiresAt });
+      response.status(201).json({
+        user: { id, name, email },
+        expiresAt: session.expiresAt,
+        ...(session.previewSessionToken ? { previewSessionToken: session.previewSessionToken } : {}),
+      });
     } catch (error) {
       if (transactionOpen) {
         try { db.exec('ROLLBACK;'); } catch { /* The database has already rolled back. */ }
@@ -540,8 +548,12 @@ export function createApp(db) {
       const passwordMatches = await verifyPassword(password, user?.passwordHash);
       if (!user || !passwordMatches) return response.status(401).json({ error: 'Email or password is incorrect.' });
       db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date().toISOString());
-      const expiresAt = createSession(db, request, response, user.id, rememberMe);
-      response.json({ user: { id: user.id, name: user.name, email: user.email }, expiresAt });
+      const session = createSession(db, request, response, user.id, rememberMe);
+      response.json({
+        user: { id: user.id, name: user.name, email: user.email },
+        expiresAt: session.expiresAt,
+        ...(session.previewSessionToken ? { previewSessionToken: session.previewSessionToken } : {}),
+      });
     } catch (error) {
       next(error);
     }
@@ -551,7 +563,7 @@ export function createApp(db) {
   const optionalAuth = authenticatedUser(db, true);
   app.get('/api/auth/me', optionalAuth, (request, response) => response.json({ user: request.user ?? null }));
   app.post('/api/auth/logout', (request, response) => {
-    const token = readSessionCookie(request.headers.cookie);
+    const token = readSessionToken(request);
     if (token && token.length <= 128) {
       const tokenHash = hashSessionToken(token);
       const session = db.prepare('SELECT user_id AS userId FROM sessions WHERE token_hash = ?').get(tokenHash);

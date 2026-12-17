@@ -38,4 +38,53 @@ describe('API error diagnostics', () => {
       status: 0,
     });
   });
+
+  it('uses a preview bearer fallback when embedded cookies are unavailable', async () => {
+    const storage = () => {
+      const values = new Map<string, string>();
+      return {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      };
+    };
+    const sessionStorage = storage();
+    const localStorage = storage();
+    vi.stubGlobal('window', {
+      location: { hostname: '3001-preview-check.e2b.app' },
+      sessionStorage,
+      localStorage,
+    });
+    const token = 'a'.repeat(43);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' },
+        expiresAt: '2027-01-01T00:00:00.000Z',
+        previewSessionToken: token,
+      }), { status: 201, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.register({ name: 'Preview Student', email: 'preview@example.test', password: 'A secure passphrase 2026', rememberMe: false });
+    expect(sessionStorage.getItem('studyspace-preview-session')).toBe(token);
+    await expect(api.subjects()).resolves.toEqual([]);
+    expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({ authorization: `Bearer ${token}` });
+    await api.logout();
+    expect(sessionStorage.getItem('studyspace-preview-session')).toBeNull();
+    expect(localStorage.getItem('studyspace-preview-session')).toBeNull();
+
+    const rememberedToken = 'b'.repeat(43);
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' },
+        expiresAt: '2027-01-01T00:00:00.000Z',
+        previewSessionToken: rememberedToken,
+      }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.login({ email: 'preview@example.test', password: 'A secure passphrase 2026', rememberMe: true });
+    expect(localStorage.getItem('studyspace-preview-session')).toBe(rememberedToken);
+    await api.logout();
+    expect(localStorage.getItem('studyspace-preview-session')).toBeNull();
+  });
 });

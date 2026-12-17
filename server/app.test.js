@@ -66,6 +66,7 @@ test('auth requires a session, registers and logs in students, isolates records,
     assert.equal(registration.status, 201);
     const registrationBody = await registration.json();
     assert.equal(registrationBody.user.email, 'new.student@example.test');
+    assert.equal(registrationBody.previewSessionToken, undefined, 'local sessions keep using HttpOnly cookies only');
     const registrationSetCookie = registration.headers.get('set-cookie') ?? '';
     const rememberedCookie = registrationSetCookie.split(';', 1)[0];
     assert.match(rememberedCookie, /^studyspace_session=/);
@@ -210,6 +211,49 @@ test('auth requires a session, registers and logs in students, isolates records,
     assert.match(logout.headers.get('set-cookie') ?? '', /Max-Age=0/);
     const rejectedAfterLogout = await rawFetch(`${baseUrl}/api/subjects`, { headers: { cookie: loginCookie } });
     assert.equal(rejectedAfterLogout.status, 401);
+  });
+});
+
+test('Arena preview bearer fallback authenticates protected APIs and revokes sessions on logout', async () => {
+  await withServer(async (baseUrl, { rawFetch }) => {
+    const registration = await rawFetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://3001-preview-check.e2b.app',
+      },
+      body: JSON.stringify({
+        name: 'Preview Student',
+        email: 'preview.student@example.test',
+        password: 'A secure preview passphrase 2026',
+        rememberMe: true,
+      }),
+    });
+    assert.equal(registration.status, 201);
+    const { user, previewSessionToken } = await registration.json();
+    assert.match(previewSessionToken, /^[A-Za-z0-9_-]{43}$/);
+
+    const currentUser = await rawFetch(`${baseUrl}/api/auth/me`, {
+      headers: { authorization: `Bearer ${previewSessionToken}` },
+    });
+    assert.equal(currentUser.status, 200);
+    assert.equal((await currentUser.json()).user.id, user.id);
+
+    const subjects = await rawFetch(`${baseUrl}/api/subjects`, {
+      headers: { authorization: `Bearer ${previewSessionToken}` },
+    });
+    assert.equal(subjects.status, 200);
+    assert.ok((await subjects.json()).length > 0);
+
+    const logout = await rawFetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${previewSessionToken}` },
+    });
+    assert.equal(logout.status, 204);
+    const rejected = await rawFetch(`${baseUrl}/api/subjects`, {
+      headers: { authorization: `Bearer ${previewSessionToken}` },
+    });
+    assert.equal(rejected.status, 401);
   });
 });
 

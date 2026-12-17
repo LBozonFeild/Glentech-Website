@@ -3,10 +3,65 @@ import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusSta
 export interface AuthResult {
   user: AuthUser;
   expiresAt: string;
+  previewSessionToken?: string;
+}
+
+const PREVIEW_SESSION_KEY = 'studyspace-preview-session';
+let inMemoryPreviewSessionToken = '';
+
+function isArenaPreview(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.location.hostname.toLowerCase().endsWith('.e2b.app');
+  } catch {
+    return false;
+  }
+}
+
+function readPreviewSessionToken(): string {
+  if (!isArenaPreview()) return '';
+  if (inMemoryPreviewSessionToken) return inMemoryPreviewSessionToken;
+  try {
+    const token = window.sessionStorage.getItem(PREVIEW_SESSION_KEY);
+    if (token) return token;
+  } catch { /* Storage may be unavailable in a restricted embedded context. */ }
+  try {
+    const token = window.localStorage.getItem(PREVIEW_SESSION_KEY);
+    if (token) return token;
+  } catch { /* Storage may be unavailable in a restricted embedded context. */ }
+  return inMemoryPreviewSessionToken;
+}
+
+function savePreviewSessionToken(token: string, rememberMe: boolean): void {
+  inMemoryPreviewSessionToken = token;
+  if (!isArenaPreview()) return;
+  try { window.sessionStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
+  try { window.localStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
+  try {
+    const storage = rememberMe ? window.localStorage : window.sessionStorage;
+    storage.setItem(PREVIEW_SESSION_KEY, token);
+  } catch { /* Keep the token in memory for this page if embedded storage is blocked. */ }
+}
+
+function clearPreviewSessionToken(): void {
+  inMemoryPreviewSessionToken = '';
+  if (typeof window === 'undefined') return;
+  try { window.sessionStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
+  try { window.localStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
+}
+
+async function authenticate(path: '/api/auth/register' | '/api/auth/login', input: { name?: string; email: string; password: string; rememberMe: boolean }): Promise<AuthResult> {
+  const result = await request<AuthResult>(path, { method: 'POST', body: JSON.stringify(input) });
+  if (isArenaPreview()) {
+    if (result.previewSessionToken) savePreviewSessionToken(result.previewSessionToken, input.rememberMe);
+    else clearPreviewSessionToken();
+  }
+  return result;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method || 'GET').toUpperCase();
+  const isCredentialSubmission = path === '/api/auth/register' || path === '/api/auth/login';
+  const previewToken = isCredentialSubmission ? '' : readPreviewSessionToken();
   let response: Response;
   try {
     response = await fetch(path, {
@@ -14,6 +69,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       cache: 'no-store',
       ...init,
       headers: {
+        ...(previewToken ? { authorization: `Bearer ${previewToken}` } : {}),
         ...(init?.body ? { 'content-type': 'application/json' } : {}),
         ...init?.headers,
       },
@@ -39,6 +95,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw error;
   }
   if (!response.ok) {
+    if (response.status === 401 && !isCredentialSubmission) clearPreviewSessionToken();
     const serverMessage = body && typeof body === 'object' && 'error' in body
       ? (body as { error?: unknown }).error
       : null;
@@ -49,16 +106,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     Object.assign(error, { status: response.status });
     throw error;
   }
+  if (path === '/api/auth/me' && body && typeof body === 'object' && 'user' in body && body.user === null) {
+    clearPreviewSessionToken();
+  }
   return body as T;
 }
 
 export const api = {
   currentUser: () => request<{ user: AuthUser | null }>('/api/auth/me'),
-  register: (input: { name: string; email: string; password: string; rememberMe: boolean }) =>
-    request<AuthResult>('/api/auth/register', { method: 'POST', body: JSON.stringify(input) }),
-  login: (input: { email: string; password: string; rememberMe: boolean }) =>
-    request<AuthResult>('/api/auth/login', { method: 'POST', body: JSON.stringify(input) }),
-  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  register: (input: { name: string; email: string; password: string; rememberMe: boolean }) => authenticate('/api/auth/register', input),
+  login: (input: { email: string; password: string; rememberMe: boolean }) => authenticate('/api/auth/login', input),
+  logout: async () => {
+    await request<void>('/api/auth/logout', { method: 'POST' });
+    clearPreviewSessionToken();
+  },
   subjects: () => request<Subject[]>('/api/subjects'),
   createSubject: (input: { name: string; color: string }) =>
     request<Subject>('/api/subjects', { method: 'POST', body: JSON.stringify(input) }),
