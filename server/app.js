@@ -34,8 +34,8 @@ const MAX_GRADES = 2000;
 const MAX_QUIZ_ATTEMPTS = 5000;
 const MAX_COACHING = 200;
 const MAX_ACTIVE_FOCUS = 50;
-const STANDARD_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-const REMEMBERED_SESSION_MS = 90 * 24 * 60 * 60 * 1000;
+const PERSISTENT_SESSION_EXPIRY = '9999-12-31T23:59:59.999Z';
+const PERSISTENT_COOKIE_MAX_AGE = 10 * 365 * 24 * 60 * 60;
 const caieSubjectNames = new Map(caieSubjectCatalog.subjects.map(({ name }) => [name.toLocaleLowerCase(), name]));
 
 // In-memory fixed-window rate limiter keyed by client address. Only mutating
@@ -509,14 +509,14 @@ function authenticatedUser(db, optional = false) {
   };
 }
 
-function createSession(db, request, response, userId, rememberMe) {
-  const lifetime = rememberMe ? REMEMBERED_SESSION_MS : STANDARD_SESSION_MS;
+function createSession(db, request, response, userId, _rememberMe) {
   const token = newSessionToken();
-  const expiresAt = new Date(Date.now() + lifetime).toISOString();
+  // Demo mode: keep the server-side session valid until the student signs out.
+  // Browsers may cap or clear the ten-year persistent cookie independently.
+  const expiresAt = PERSISTENT_SESSION_EXPIRY;
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .run(hashSessionToken(token), userId, expiresAt);
-  const maxAge = Math.floor(lifetime / 1000);
-  response.setHeader('Set-Cookie', sessionCookie(request, token, maxAge));
+  response.setHeader('Set-Cookie', sessionCookie(request, token, PERSISTENT_COOKIE_MAX_AGE));
   return {
     expiresAt,
     previewSessionToken: isArenaPreviewRequest(request) ? token : undefined,
