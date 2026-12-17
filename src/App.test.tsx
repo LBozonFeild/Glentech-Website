@@ -487,7 +487,6 @@ describe('StudySpace user journeys', () => {
 
     await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
     await user.click(screen.getByRole('checkbox', { name: 'Thursday' }));
-    expect((screen.getByLabelText('School starts') as HTMLInputElement).value).toBe('07:00');
     fireEvent.change(screen.getByLabelText('School ends'), { target: { value: '14:30' } });
     await user.click(screen.getByRole('button', { name: 'Save school times' }));
 
@@ -521,7 +520,7 @@ describe('StudySpace user journeys', () => {
     await renderApp();
     await user.click(screen.getByRole('button', { name: /My work/ }));
 
-    expect((await screen.findByRole('note')).textContent).toMatch(/Overlaps school hours \(Mon, 7:00 AM–2:00 PM\)/);
+    expect((await screen.findByRole('note')).textContent).toMatch(/Overlaps school hours \(Mon, ends 2:00 PM\)/);
     expect(screen.getByRole('note').textContent).toMatch(/This plan is saved; consider another time/i);
   });
 

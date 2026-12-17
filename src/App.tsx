@@ -548,7 +548,7 @@ function App() {
     const created = await runAction(() => api.createTask(input), 'Task added to your work list.');
     const overlaps = [
       ...created.coachingConflicts.map((session) => `${session.title} at ${formatTime(session.startTime)}–${formatTime(session.endTime)}`),
-      ...(created.schoolConflicts ?? []).map((session) => `school hours on ${weekdayLabel(session.dayOfWeek)} (${formatTime(session.startTime)}–${formatTime(session.endTime)})`),
+      ...(created.schoolConflicts ?? []).map((session) => `school hours on ${weekdayLabel(session.dayOfWeek)} (ends ${formatTime(session.endTime)})`),
     ];
     if (overlaps.length > 0) setNotice(`Task added, but it overlaps ${overlaps.join(', ')}. See the warning beside it.`);
   }
@@ -1035,7 +1035,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
       </section>
       <section className="panel school-panel">
         <div className="section-heading"><div><p className="panel-kicker">SCHOOL WEEK</p><h2>School times</h2></div><span className="section-count">{schoolSessions.length}</span></div>
-        <p className="school-description">Choose your school days and the time school ends. School is assumed to start at 7:00 AM; warnings are based only on when a planned task ends. Only Sunday through Thursday can be selected.</p>
+        <p className="school-description">Choose your school days and the time school ends. Warnings are based only on when a planned task ends. Only Sunday through Thursday can be selected.</p>
         <form className="school-form" onSubmit={(event) => void submitSchoolSchedule(event)}>
           <div className="school-form-grid">
             <fieldset className="school-day-fieldset">
@@ -1059,7 +1059,6 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
                 })}
               </div>
             </fieldset>
-            <label className="field"><span>School starts</span><input type="time" value={schoolStartTime} readOnly aria-readonly="true" /></label>
             <label className="field"><span>School ends</span><input type="time" value={schoolEndTime} onChange={(event) => setSchoolEndTime(event.target.value)} required={schoolDays.length > 0} /></label>
             <button className="button button-primary" type="submit" disabled={schoolSaving || (schoolDays.length === 0 && schoolSessions.length === 0)}>
               <Icon name="plus" size={17} />{schoolSaving ? 'Saving…' : schoolDays.length === 0 && schoolSessions.length > 0 ? 'Clear school times' : 'Save school times'}
@@ -1071,7 +1070,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
           {schoolSessions.length === 0 ? <p className="coaching-empty">No school times saved yet. Choose the days you attend and add your usual school hours.</p> : schoolSessions.map((session) => (
             <div className="coaching-row school-row" key={session.id}>
               <span className="coaching-row-icon"><Icon name="calendar" size={17} /></span>
-              <div className="coaching-row-copy"><strong>{schoolWeekdays.find(({ dayOfWeek }) => dayOfWeek === session.dayOfWeek)?.label ?? weekdayLabel(session.dayOfWeek)}</strong><span>{formatTime(session.startTime)}–{formatTime(session.endTime)}</span></div>
+              <div className="coaching-row-copy"><strong>{schoolWeekdays.find(({ dayOfWeek }) => dayOfWeek === session.dayOfWeek)?.label ?? weekdayLabel(session.dayOfWeek)}</strong><span>Ends {formatTime(session.endTime)}</span></div>
             </div>
           ))}
         </div>
@@ -1157,7 +1156,7 @@ function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: ()
         <div className="task-title-line"><strong>{task.title}</strong><span className={`priority priority-${task.priority}`}>{task.priority}</span></div>
         <div className="task-meta"><span className="subject-dot" style={{ backgroundColor: task.subjectColor }} />{task.subjectName}<span className="meta-divider">·</span><span><Icon name="clock" size={13} />{task.estimatedMinutes} min</span>{task.plannedDate && task.plannedStartTime && <span className="task-meta-planned"><Icon name="calendar" size={13} />Planned {formatPlannedDate(task.plannedDate)} · {formatTime(task.plannedStartTime)}</span>}</div>
         {task.coachingConflicts.length > 0 && <p className="coaching-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.coachingConflicts.map((session) => `${session.title} (${weekdayLabel(session.dayOfWeek)}, ${formatTime(session.startTime)}–${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
-        {(task.schoolConflicts?.length ?? 0) > 0 && <p className="coaching-warning school-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.schoolConflicts?.map((session) => `school hours (${weekdayLabel(session.dayOfWeek)}, ${formatTime(session.startTime)}–${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
+        {(task.schoolConflicts?.length ?? 0) > 0 && <p className="coaching-warning school-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.schoolConflicts?.map((session) => `school hours (${weekdayLabel(session.dayOfWeek)}, ends ${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
       </div>
       <div className={`task-due ${dueLabel(task.dueAt) === 'Overdue' ? 'due-overdue' : ''}`}><span>{dueLabel(task.dueAt)}</span>{task.dueAt && <small>{formatDate(task.dueAt, { weekday: 'short', month: 'short', day: 'numeric' })}</small>}</div>
     </article>
