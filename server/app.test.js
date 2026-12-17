@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { hashPassword, hashSessionToken, newSessionToken } from './auth.js';
 import { createDatabase, seedDemoData } from './database.js';
+import { DEMO_ACCOUNT_HANDLE, ensureDemoAccount } from './demo-account.js';
 
 let testPasswordHashPromise;
 async function testPasswordHash() {
@@ -217,6 +218,35 @@ test('auth requires a session, registers and logs in students, isolates records,
     const rejectedAfterLogout = await rawFetch(`${baseUrl}/api/subjects`, { headers: { cookie: loginCookie } });
     assert.equal(rejectedAfterLogout.status, 401);
   });
+});
+
+test('Vercel demo access is sessionless across fresh function instances', async () => {
+  const previous = { vercel: process.env.VERCEL, vercelEnv: process.env.VERCEL_ENV };
+  process.env.VERCEL = '1';
+  delete process.env.VERCEL_ENV;
+  const databases = [createDatabase(':memory:'), createDatabase(':memory:')];
+  const servers = [];
+  try {
+    const demoUsers = await Promise.all(databases.map((db) => ensureDemoAccount(db)));
+    assert.equal(demoUsers[0].id, demoUsers[1].id);
+    for (const db of databases) {
+      const server = createApp(db).listen(0, '127.0.0.1');
+      await new Promise((resolve) => server.once('listening', resolve));
+      servers.push(server);
+      const baseUrl = `http://127.0.0.1:${server.address().port}`;
+      const current = await fetch(`${baseUrl}/api/auth/me`);
+      assert.deepEqual((await current.json()).user, { id: demoUsers[0].id, handle: DEMO_ACCOUNT_HANDLE, isDemo: true });
+      assert.equal(current.headers.get('set-cookie'), null);
+      const subjects = await fetch(`${baseUrl}/api/subjects`);
+      assert.equal(subjects.status, 200);
+      assert.equal((await subjects.json()).length, 2);
+    }
+  } finally {
+    for (const server of servers) await new Promise((resolve) => server.close(resolve));
+    for (const db of databases) db.close();
+    if (previous.vercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = previous.vercel;
+    if (previous.vercelEnv === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = previous.vercelEnv;
+  }
 });
 
 test('Arena preview bearer fallback authenticates protected APIs and revokes sessions on logout', async () => {
