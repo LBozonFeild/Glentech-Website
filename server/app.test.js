@@ -237,24 +237,24 @@ test('Arena preview bearer fallback authenticates protected APIs and revokes ses
     assert.match(registration.headers.get('set-cookie') ?? '', /Partitioned/);
 
     const currentUser = await rawFetch(`${baseUrl}/api/auth/me`, {
-      headers: { authorization: `Bearer ${previewSessionToken}` },
+      headers: { 'x-studyspace-session': previewSessionToken },
     });
     assert.equal(currentUser.status, 200);
     assert.equal((await currentUser.json()).user.id, user.id);
 
     const subjects = await rawFetch(`${baseUrl}/api/subjects`, {
-      headers: { authorization: `Bearer ${previewSessionToken}` },
+      headers: { 'x-studyspace-session': previewSessionToken },
     });
     assert.equal(subjects.status, 200);
     assert.ok((await subjects.json()).length > 0);
 
     const logout = await rawFetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${previewSessionToken}` },
+      headers: { 'x-studyspace-session': previewSessionToken },
     });
     assert.equal(logout.status, 204);
     const rejected = await rawFetch(`${baseUrl}/api/subjects`, {
-      headers: { authorization: `Bearer ${previewSessionToken}` },
+      headers: { 'x-studyspace-session': previewSessionToken },
     });
     assert.equal(rejected.status, 401);
   });

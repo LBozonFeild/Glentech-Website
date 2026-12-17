@@ -73,8 +73,10 @@ describe('API error diagnostics', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('x-studyspace-preview-session')).toBe('arena');
     expect(sessionStorage.getItem('studyspace-preview-session')).toBe(token);
     expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('authorization')).toBe(`Bearer ${token}`);
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('x-studyspace-session')).toBe(token);
     await expect(api.subjects()).resolves.toEqual([]);
     expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization')).toBe(`Bearer ${token}`);
+    expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get('x-studyspace-session')).toBe(token);
     await api.logout();
     expect(sessionStorage.getItem('studyspace-preview-session')).toBeNull();
     expect(localStorage.getItem('studyspace-preview-session')).toBeNull();

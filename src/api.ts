@@ -87,7 +87,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
   if (isPreviewCredentialSubmission) headers.set('x-studyspace-preview-session', 'arena');
-  if (previewToken) headers.set('authorization', `Bearer ${previewToken}`);
+  if (previewToken) {
+    headers.set('authorization', `Bearer ${previewToken}`);
+    headers.set('x-studyspace-session', previewToken);
+  }
   let response: Response;
   try {
     response = await fetch(path, {

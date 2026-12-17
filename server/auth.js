@@ -70,6 +70,8 @@ export function readSessionCookie(cookieHeader) {
 }
 
 export function readSessionToken(request) {
+  const customToken = String(request.headers['x-studyspace-session'] || '');
+  if (/^[A-Za-z0-9_-]{1,128}$/.test(customToken)) return customToken;
   const authorization = String(request.headers.authorization || '');
   const bearer = /^Bearer ([A-Za-z0-9_-]{1,128})$/i.exec(authorization);
   return bearer?.[1] || readSessionCookie(request.headers.cookie);
