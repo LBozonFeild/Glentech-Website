@@ -37,6 +37,7 @@ vi.mock('./api', () => ({
     progress: vi.fn(),
     studyPlan: vi.fn(),
     practiceFocus: vi.fn(),
+    practiceFromNotes: vi.fn(),
   },
 }));
 
@@ -133,6 +134,15 @@ function setApiDefaults() {
   vi.mocked(api.studyPlan).mockResolvedValue({
     kind: 'recommendation', task, suggestedMinutes: 25, practiceTopic: 'Equivalent fractions', rationale: ['This task fits your available time.'],
     message: 'Try this next.', disclaimer: 'This suggestion follows a few simple rules, not a prediction.',
+  });
+  vi.mocked(api.practiceFromNotes).mockResolvedValue({
+    questions: [
+      { topic: 'Equations', prompt: 'What undoes addition?', options: ['Subtraction', 'Multiplication', 'Squaring'], answer: 'Subtraction', explanation: 'The note says to undo operations in reverse order.' },
+      { topic: 'Equations', prompt: 'What undoes multiplication?', options: ['Division', 'Addition', 'Subtraction'], answer: 'Division', explanation: 'Division undoes multiplication.' },
+      { topic: 'Equations', prompt: 'Which operation comes first when undoing 2x + 4?', options: ['Subtract 4', 'Add 4', 'Multiply by 4'], answer: 'Subtract 4', explanation: 'Undo addition before undoing multiplication.' },
+    ],
+    reviewTopic: 'Equivalent fractions',
+    noteTitles: ['Equations'],
   });
   vi.mocked(api.practiceFocus).mockImplementation(async ({ subjectId, topic }) => ({
     subjectId,
@@ -296,6 +306,18 @@ describe('StudySpace user journeys', () => {
     expect(apiKeyInput.type).toBe('text');
   });
 
+  it('generates note-based questions with Gemini and surfaces their source', async () => {
+    window.localStorage.setItem('studyspace-gemini-api-key', 'AIza-notes-key');
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Learn' }));
+    await user.click(screen.getByRole('button', { name: 'Generate 3 questions from my notes' }));
+
+    expect(await screen.findByText('What undoes addition?')).toBeTruthy();
+    expect(screen.getByText(/AI-generated questions based on: Equations/)).toBeTruthy();
+    expect(api.practiceFromNotes).toHaveBeenCalledWith({ subjectId: 'subject-math', geminiApiKey: 'AIza-notes-key' });
+  });
+
   it('lets a student save, reveal, and remove a Gemini API key in browser settings', async () => {
     const user = userEvent.setup();
     await renderApp();
@@ -393,7 +415,7 @@ describe('StudySpace user journeys', () => {
       subjectId: 'subject-math', title: 'Fraction steps', body: 'Find a common denominator before adding.',
     });
 
-    await user.click(screen.getByRole('button', { name: 'Choose my questions' }));
+    await user.click(screen.getByRole('button', { name: 'Choose checked questions' }));
     expect(await screen.findByText('Which fraction is equal to one half?')).toBeTruthy();
     expect(api.practiceFocus).toHaveBeenCalledWith({ subjectId: 'subject-math' });
     await user.click(screen.getByRole('radio', { name: '2/4' }));
@@ -411,7 +433,7 @@ describe('StudySpace user journeys', () => {
     await user.click(screen.getByRole('button', { name: 'Learn' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Choose a subject' }), 'subject-biology');
     await user.click(screen.getByRole('checkbox', { name: /Hard mode/i }));
-    await user.click(screen.getByRole('button', { name: 'Choose my questions' }));
+    await user.click(screen.getByRole('button', { name: 'Choose checked questions' }));
     expect(await screen.findByText(/assembles amino acids into proteins/i)).toBeTruthy();
 
     vi.useFakeTimers();

@@ -15,6 +15,7 @@ import { choosePracticeFocus } from './practice-focus.js';
 import { summarizeGrades } from './grade-tracker.js';
 import { recommendStudyPlan } from './study-plan.js';
 import { generateGeminiCoachingNote, GeminiCoachError } from './gemini-coach.js';
+import { generatePracticeFromNotes } from './gemini-practice.js';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json' with { type: 'json' };
 
 class InputError extends Error {}
@@ -531,6 +532,7 @@ export function createApp(db) {
   app.use('/api/auth/login', rateLimit(10, 'auth-login'));
   app.use('/api/auth/register', rateLimit(5, 'auth-register'));
   app.use('/api/assistant/study-plan', rateLimit(10, 'ai-study-plan'));
+  app.use('/api/assistant/practice-from-notes', rateLimit(5, 'ai-practice-from-notes'));
 
   app.post('/api/auth/register', async (request, response, next) => {
     let transactionOpen = false;
@@ -1191,6 +1193,40 @@ export function createApp(db) {
       }
       response.json(result);
     } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/assistant/practice-from-notes', async (request, response, next) => {
+    try {
+      const body = request.body ?? {};
+      const subjectId = requiredText(body.subjectId, 'Subject', 80);
+      const geminiApiKey = body.geminiApiKey;
+      if (typeof geminiApiKey !== 'string' || !geminiApiKey.trim() || geminiApiKey.length > 256) {
+        throw new InputError('Add a valid Gemini API key in Settings to generate practice from notes.');
+      }
+      const subject = getSubject(db, subjectId, request.user.id);
+      if (!subject) throw new InputError('Choose an existing subject.');
+      const savedNotes = db.prepare(`
+        SELECT n.title, n.body
+          FROM notes n JOIN subjects s ON s.id = n.subject_id
+         WHERE n.subject_id = ? AND s.user_id = ? AND s.archived = 0
+         ORDER BY n.updated_at DESC
+         LIMIT 5
+      `).all(subjectId, request.user.id);
+      if (savedNotes.length === 0) throw new InputError('Add a note for this subject before generating practice.');
+      const latestAttempt = listAttempts(db, subjectId, request.user.id)[0];
+      const reviewTopic = latestAttempt?.missedTopics?.split(',').map((topic) => topic.trim()).find(Boolean)
+        || latestAttempt?.topic
+        || '';
+      const result = await generatePracticeFromNotes(geminiApiKey.trim(), {
+        subjectName: subject.name,
+        notes: savedNotes,
+        reviewTopic,
+      });
+      response.json(result);
+    } catch (error) {
+      if (error instanceof GeminiCoachError) return response.status(502).json({ error: error.message });
       next(error);
     }
   });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
-import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
+import type { CoachingSession, FocusSession, GeneratedPracticeSet, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
 type AuthMode = 'login' | 'register';
@@ -646,6 +646,15 @@ function App() {
     }
   }
 
+  async function requestPracticeFromNotes(subjectId: string) {
+    try {
+      return await api.practiceFromNotes({ subjectId, geminiApiKey: geminiApiKey.trim() });
+    } catch (practiceError) {
+      handleUnauthorized(practiceError);
+      throw practiceError;
+    }
+  }
+
   const page = pageCopy[screen];
   const activeTasks = tasks.filter((task) => task.status !== 'done');
   const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
@@ -722,7 +731,7 @@ function App() {
                     <input aria-label="Gemini API key" type={showGeminiApiKey ? 'text' : 'password'} autoComplete="off" maxLength={256} placeholder="Paste your API key" value={geminiApiKey} onChange={(event) => setGeminiApiKey(event.target.value)} />
                     <button className="text-action" type="button" aria-label={showGeminiApiKey ? 'Hide Gemini API key' : 'Show Gemini API key'} aria-pressed={showGeminiApiKey} onClick={() => setShowGeminiApiKey((visible) => !visible)}>{showGeminiApiKey ? 'Hide' : 'Show'}</button>
                   </div></label>
-                  <p>Your key stays in this browser and is sent to the StudySpace server only when you request a plan. The plan details and quiz topic are sent to Google Gemini. Without a key, the built-in helper is used.</p>
+                  <p>Your key stays in this browser and is sent to the StudySpace server only when you request a Gemini feature. Study-plan details or saved note excerpts and review topics are sent to Google Gemini. Without a key, the built-in helper is used.</p>
                   {geminiApiKey && <button className="text-action gemini-key-remove" type="button" onClick={() => { setGeminiApiKey(''); setShowGeminiApiKey(false); }}>Remove API key</button>}
                 </section>
               </div>
@@ -761,7 +770,7 @@ function App() {
             )}
             {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
             {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} schoolSessions={schoolSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onSaveSchoolSchedule={saveSchoolSchedule} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
-            {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
+            {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} geminiApiKey={geminiApiKey} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} onPracticeFromNotes={requestPracticeFromNotes} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
             {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
           </div>
@@ -1224,11 +1233,12 @@ function matchReviewedQuestions(questions: QuizQuestion[], focusTopic: string | 
   });
 }
 
-function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSubject, onCreateNote, onSaveAttempt, onRequestPractice }: {
-  subjects: Subject[]; notes: Note[]; attempts: QuizAttempt[]; selectedSubject: string; onSelectedSubject: (id: string) => void;
+function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey, onSelectedSubject, onCreateNote, onSaveAttempt, onRequestPractice, onPracticeFromNotes }: {
+  subjects: Subject[]; notes: Note[]; attempts: QuizAttempt[]; selectedSubject: string; geminiApiKey: string; onSelectedSubject: (id: string) => void;
   onCreateNote: (input: { subjectId: string; title: string; body: string; tags?: string }) => Promise<void>;
   onSaveAttempt: (input: { subjectId: string; topic: string; score: number; totalQuestions: number; missedTopics: string }) => Promise<void>;
   onRequestPractice: (input: { subjectId: string; topic?: string }) => Promise<PracticeFocus>;
+  onPracticeFromNotes: (subjectId: string) => Promise<GeneratedPracticeSet>;
 }) {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [quizResult, setQuizResult] = useState<{ score: number; total: number; timedOut: boolean } | null>(null);
@@ -1237,6 +1247,8 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
   const [practiceLoading, setPracticeLoading] = useState(false);
   const [practiceTopic, setPracticeTopic] = useState('');
   const [practiceFocus, setPracticeFocus] = useState<PracticeFocus | null>(null);
+  const [practiceSource, setPracticeSource] = useState<'reviewed' | 'gemini-notes'>('reviewed');
+  const [generatedNoteTitles, setGeneratedNoteTitles] = useState<string[]>([]);
   const [lockedQuestions, setLockedQuestions] = useState<QuizQuestion[] | null>(null);
   const [hardMode, setHardMode] = useState(false);
   const [hardStarted, setHardStarted] = useState(false);
@@ -1269,6 +1281,8 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
 
   function resetPractice() {
     setPracticeFocus(null);
+    setPracticeSource('reviewed');
+    setGeneratedNoteTitles([]);
     setLockedQuestions(null);
     setAnswers({});
     setQuizResult(null);
@@ -1308,6 +1322,8 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
         ...(practiceTopic.trim() ? { topic: practiceTopic.trim() } : {}),
       });
       const selectedQuestions = matchReviewedQuestions(questionBank, selection.focusTopic);
+      setPracticeSource('reviewed');
+      setGeneratedNoteTitles([]);
       setPracticeFocus(selection);
       setLockedQuestions(selectedQuestions);
       setAnswers({});
@@ -1321,6 +1337,29 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
       }
     } catch (error) {
       setQuizError(error instanceof Error ? error.message : 'Could not choose a practice focus.');
+    } finally {
+      setPracticeLoading(false);
+    }
+  }
+
+  async function buildPracticeFromNotes() {
+    if (!selected || !geminiApiKey.trim() || currentNotes.length === 0 || hardMode) return;
+    setPracticeLoading(true);
+    setQuizError('');
+    try {
+      const generated = await onPracticeFromNotes(selected.id);
+      setPracticeSource('gemini-notes');
+      setGeneratedNoteTitles(generated.noteTitles);
+      setPracticeTopic(generated.reviewTopic || generated.questions[0]?.topic || '');
+      setPracticeFocus(null);
+      setLockedQuestions(generated.questions);
+      setAnswers({});
+      setQuizResult(null);
+      setHardStarted(false);
+      setHardDeadline(null);
+      setTimeExpired(false);
+    } catch (error) {
+      setQuizError(error instanceof Error ? error.message : 'Could not generate questions from your notes.');
     } finally {
       setPracticeLoading(false);
     }
@@ -1381,7 +1420,12 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
               <label className="field"><span>Topic to practise <em>(optional)</em></span><input value={practiceTopic} maxLength={120} placeholder="e.g. fractions or cell parts" disabled={practiceLoading || hardControlsLocked} onChange={(event) => { setPracticeTopic(event.target.value); resetPractice(); }} /></label>
               <label className="hard-mode-toggle"><input type="checkbox" checked={hardMode} disabled={practiceLoading || hardControlsLocked} onChange={(event) => { setHardMode(event.target.checked); resetPractice(); }} /><span><strong>Hard mode</strong><small>Harder checked questions · 60 seconds</small></span></label>
             </div>
-            <button className="button button-soft full-button" type="button" onClick={() => void buildPracticeSet()} disabled={practiceLoading || !selected || hardControlsLocked}>{practiceLoading ? 'Choosing questions…' : <><Icon name="book" size={16} />Choose my questions</>}</button>
+            <button className="button button-soft full-button" type="button" onClick={() => void buildPracticeSet()} disabled={practiceLoading || !selected || hardControlsLocked}>{practiceLoading ? 'Choosing questions…' : <><Icon name="book" size={16} />Choose checked questions</>}</button>
+            <button className="button button-quiet full-button" type="button" onClick={() => void buildPracticeFromNotes()} disabled={practiceLoading || !selected || !geminiApiKey.trim() || currentNotes.length === 0 || hardMode || hardControlsLocked}>
+              {practiceLoading ? 'Generating practice…' : <><Icon name="learn" size={16} />Generate 3 questions from my notes</>}
+            </button>
+            {(!geminiApiKey.trim() || currentNotes.length === 0) && <p className="gemini-notice">Add a Gemini API key in Settings and at least one note for this subject to generate a note-based quiz.</p>}
+            {practiceSource === 'gemini-notes' && <p className="generated-practice-notice" role="note">AI-generated questions based on: {generatedNoteTitles.join(', ')}. Check answers against your notes; generated questions may contain mistakes.</p>}
             {practiceFocus && <div className="practice-rationale"><strong>{practiceFocus.rationale}</strong><p>Saving this result feeds your Study Helper, so future task suggestions can respond to your practice.</p><small>{practiceFocus.disclaimer}</small></div>}
             {quizError && <p className="form-error" role="alert">{quizError}</p>}
             {questions.length === 0 ? <div className="quiz-empty"><span className="quiz-empty-icon"><Icon name="learn" size={20} /></span><strong>{practiceFocus ? 'No matching reviewed questions' : 'Choose a practice focus'}</strong><p>{practiceFocus ? 'Try one of the listed topics, or turn off Hard mode to see the regular reviewed set.' : 'The helper uses your entered topic or latest quiz result to pick a checked set.'}</p></div> : <>

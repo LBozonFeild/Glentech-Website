@@ -1,4 +1,4 @@
-import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GeneratedPracticeSet, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 export interface AuthResult {
   user: AuthUser;
@@ -194,4 +194,6 @@ export const api = {
     request<StudyPlan>('/api/assistant/study-plan', { method: 'POST', body: JSON.stringify(input) }),
   practiceFocus: (input: { subjectId: string; topic?: string }) =>
     request<PracticeFocus>('/api/assistant/practice-focus', { method: 'POST', body: JSON.stringify(input) }),
+  practiceFromNotes: (input: { subjectId: string; geminiApiKey: string }) =>
+    request<GeneratedPracticeSet>('/api/assistant/practice-from-notes', { method: 'POST', body: JSON.stringify(input) }),
 };

@@ -126,6 +126,12 @@ export interface FocusFinishInput {
   token: string;
 }
 
+export interface GeneratedPracticeSet {
+  questions: Array<{ topic: string; prompt: string; options: string[]; answer: string; explanation: string }>;
+  reviewTopic: string | null;
+  noteTitles: string[];
+}
+
 export interface PracticeFocus {
   subjectId: string;
   focusTopic: string | null;

@@ -447,6 +447,43 @@ test('study plan can ask Gemini for connected coaching without exposing the key 
   });
 });
 
+test('Gemini can create a practice set from only the signed-in student’s saved notes', async () => {
+  await withServer(async (baseUrl) => {
+    const sessionFetch = globalThis.fetch;
+    let sourceNotes = [];
+    globalThis.fetch = async (input, init = {}) => {
+      if (String(input).includes('generativelanguage.googleapis.com')) {
+        const prompt = JSON.parse(init.body).contents[0].parts[0].text;
+        sourceNotes = JSON.parse(prompt).notes;
+        const questions = [
+          { topic: 'Fractions', prompt: 'Question one?', options: ['A', 'B', 'C'], answer: 'A', explanation: 'Supported by note one.' },
+          { topic: 'Fractions', prompt: 'Question two?', options: ['D', 'E', 'F'], answer: 'E', explanation: 'Supported by note two.' },
+          { topic: 'Fractions', prompt: 'Question three?', options: ['G', 'H', 'I'], answer: 'I', explanation: 'Supported by note three.' },
+        ];
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questions }) }] } }] }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
+      return sessionFetch(input, init);
+    };
+    try {
+      const response = await fetch(`${baseUrl}/api/assistant/practice-from-notes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ subjectId: 'subject-math', geminiApiKey: 'AIza-notes-test' }),
+      });
+      assert.equal(response.status, 200);
+      const practice = await response.json();
+      assert.equal(practice.questions.length, 3);
+      assert.deepEqual(practice.noteTitles, ['Solving two-step equations']);
+      assert.equal(practice.reviewTopic, 'Equivalent fractions');
+      assert.match(sourceNotes[0].excerpt, /equation is balanced/);
+    } finally {
+      globalThis.fetch = sessionFetch;
+    }
+  });
+});
+
 test('adaptive practice focus uses a student topic or saved missed topics', async () => {
   await withServer(async (baseUrl) => {
     const typed = await fetch(`${baseUrl}/api/assistant/practice-focus`, {
