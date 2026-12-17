@@ -126,6 +126,12 @@ export interface FocusFinishInput {
   token: string;
 }
 
+export interface GeneratedPracticeSet {
+  questions: Array<{ topic: string; prompt: string; options: string[]; answer: string; explanation: string }>;
+  reviewTopic: string | null;
+  noteTitles: string[];
+}
+
 export interface PracticeFocus {
   subjectId: string;
   focusTopic: string | null;
@@ -165,6 +171,10 @@ export interface StudyPlan {
   kind: 'recommendation' | 'empty';
   task: Pick<Task, 'id' | 'title' | 'subjectId' | 'subjectName' | 'subjectColor' | 'dueAt' | 'priority' | 'estimatedMinutes'> | null;
   suggestedMinutes: number | null;
+  practiceTopic?: string | null;
+  aiGuidance?: string | null;
+  aiNotice?: string;
+  aiProvider?: 'gemini';
   rationale: string[];
   message: string;
   disclaimer: string;

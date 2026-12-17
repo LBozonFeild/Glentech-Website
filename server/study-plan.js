@@ -56,6 +56,16 @@ function makeRationale(task, days, availableMinutes, attempt) {
     if (percentage < 70) {
       reasons.push(`Your recent quiz in ${task.subjectName || 'this subject'} was ${percentage}%, so reviewing it may help.`);
     }
+    const reviewTopic = String(attempt.missedTopics || '').split(',').map((topic) => topic.trim()).find(Boolean);
+    if (reviewTopic) reasons.push(`Your latest quiz marked “${reviewTopic}” for review.`);
+  }
+
+  const conflicts = [
+    ...(task.schoolConflicts || []),
+    ...(task.coachingConflicts || []),
+  ];
+  if (conflicts.length > 0) {
+    reasons.push(`Its planned time conflicts with ${conflicts.map((conflict) => conflict.title || 'a saved commitment').join(' and ')}; consider adjusting the time.`);
   }
   return reasons;
 }
@@ -73,6 +83,7 @@ export function recommendStudyPlan({ tasks = [], quizAttempts = [], availableMin
       kind: 'empty',
       task: null,
       suggestedMinutes: null,
+      practiceTopic: null,
       rationale: [],
       message: subjectId
         ? 'No open tasks match that subject. Add a task or choose another subject.'
@@ -89,8 +100,9 @@ export function recommendStudyPlan({ tasks = [], quizAttempts = [], availableMin
     const attempt = latestAttemptFor(task.subjectId, quizAttempts);
     const priority = priorityWeight[task.priority] ? task.priority : 'medium';
     const score = urgencyWeight(days) + priorityWeight[priority] + timeWeight + quizWeakness(attempt);
+    const schedulePenalty = (task.schoolConflicts?.length || task.coachingConflicts?.length) ? 35 : 0;
 
-    return { task, days, estimate, attempt, score };
+    return { task, days, estimate, attempt, score: score - schedulePenalty };
   });
 
   ranked.sort((a, b) => {
@@ -116,6 +128,9 @@ export function recommendStudyPlan({ tasks = [], quizAttempts = [], availableMin
       estimatedMinutes: chosen.estimate,
     },
     suggestedMinutes: Math.min(minutes, chosen.estimate),
+    practiceTopic: chosen.attempt
+      ? String(chosen.attempt.missedTopics || '').split(',').map((topic) => topic.trim()).find(Boolean) || chosen.attempt.topic?.trim() || null
+      : null,
     rationale: makeRationale(task, chosen.days, minutes, chosen.attempt),
     message: `A good next step is “${task.title}”.`,
     disclaimer: DISCLAIMER,

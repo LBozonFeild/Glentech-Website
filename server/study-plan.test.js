@@ -39,6 +39,27 @@ test('uses recent weak quiz performance as a ranking signal and explains it', ()
   assert.match(result.rationale.join(' '), /recent quiz/i);
 });
 
+test('connects a study recommendation to the latest missed topic and prefers unconflicted plans', () => {
+  const conflictTask = {
+    ...task({ id: 'a-conflict', title: 'Review fractions' }),
+    coachingConflicts: [{ title: 'Math coaching' }],
+  };
+  const clearTask = task({ id: 'z-clear', title: 'Practise equations' });
+  const result = recommendStudyPlan({
+    tasks: [conflictTask, clearTask],
+    quizAttempts: [{
+      subjectId: 'math', score: 2, totalQuestions: 5,
+      missedTopics: 'Equivalent fractions, Ratios', topic: 'Fractions', createdAt: now.toISOString(),
+    }],
+    availableMinutes: 25,
+    now,
+  });
+
+  assert.equal(result.task.id, 'z-clear');
+  assert.equal(result.practiceTopic, 'Equivalent fractions');
+  assert.equal(result.kind, 'recommendation');
+});
+
 test('does not recommend completed tasks and returns an empty state when none remain', () => {
   const result = recommendStudyPlan({
     tasks: [task({ id: 'done', title: 'Finished task', status: 'done' })],
