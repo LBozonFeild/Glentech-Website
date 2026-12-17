@@ -72,13 +72,13 @@ test('auth requires a session, registers and logs in students, isolates records,
     assert.match(rememberedCookie, /^studyspace_session=/);
     assert.match(registrationSetCookie, /HttpOnly/);
     assert.match(registrationSetCookie, /SameSite=Lax/);
-    assert.match(registrationSetCookie, /Max-Age=2592000/);
+    assert.match(registrationSetCookie, /Max-Age=7776000/);
     const rememberedToken = rememberedCookie.slice('studyspace_session='.length);
     const rememberedSession = db.prepare('SELECT expires_at AS expiresAt FROM sessions WHERE token_hash = ?')
       .get(hashSessionToken(rememberedToken));
     const rememberedTimeLeft = Date.parse(rememberedSession.expiresAt) - Date.now();
-    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-    assert.ok(rememberedTimeLeft <= thirtyDays && rememberedTimeLeft > thirtyDays - 10_000);
+    const ninetyDays = 90 * 24 * 60 * 60 * 1000;
+    assert.ok(rememberedTimeLeft <= ninetyDays && rememberedTimeLeft > ninetyDays - 10_000);
 
     const storedUser = db.prepare('SELECT id, password_hash AS passwordHash FROM users WHERE handle = ?').get('new.student');
     assert.notEqual(storedUser.passwordHash, password);
@@ -201,14 +201,14 @@ test('auth requires a session, registers and logs in students, isolates records,
     assert.equal(login.status, 200);
     const shortLivedSetCookie = login.headers.get('set-cookie') ?? '';
     assert.match(shortLivedSetCookie, /HttpOnly/);
-    assert.doesNotMatch(shortLivedSetCookie, /Max-Age=/);
+    assert.match(shortLivedSetCookie, /Max-Age=2592000/);
     const loginCookie = shortLivedSetCookie.split(';', 1)[0];
     const loginToken = loginCookie.slice('studyspace_session='.length);
     const standardSession = db.prepare('SELECT expires_at AS expiresAt FROM sessions WHERE token_hash = ?')
       .get(hashSessionToken(loginToken));
     const standardTimeLeft = Date.parse(standardSession.expiresAt) - Date.now();
-    const twelveHours = 12 * 60 * 60 * 1000;
-    assert.ok(standardTimeLeft <= twelveHours && standardTimeLeft > twelveHours - 10_000);
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+    assert.ok(standardTimeLeft <= thirtyDays && standardTimeLeft > thirtyDays - 10_000);
     const me = await rawFetch(`${baseUrl}/api/auth/me`, { headers: { cookie: loginCookie } }).then((response) => response.json());
     assert.equal(me.user.id, storedUser.id);
 
