@@ -1,7 +1,6 @@
 export interface AuthUser {
   id: string;
   handle: string;
-  isDemo?: boolean;
 }
 
 export interface Subject {

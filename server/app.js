@@ -11,7 +11,6 @@ import {
   verifyPassword,
 } from './auth.js';
 import { seedDemoData } from './database.js';
-import { DEMO_ACCOUNT_HANDLE } from './demo-account.js';
 import { choosePracticeFocus } from './practice-focus.js';
 import { summarizeGrades } from './grade-tracker.js';
 import { recommendStudyPlan } from './study-plan.js';
@@ -483,14 +482,8 @@ function loginPassword(value) {
   return value;
 }
 
-function authenticatedUser(db, optional = false, sessionlessDemo = false) {
+function authenticatedUser(db, optional = false) {
   return (request, response, next) => {
-    if (sessionlessDemo) {
-      const demoUser = db.prepare('SELECT id, handle FROM users WHERE handle = ?').get(DEMO_ACCOUNT_HANDLE);
-      if (!demoUser) return response.status(503).json({ error: 'The demo workspace is not ready. Try again shortly.' });
-      request.user = { id: demoUser.id, handle: demoUser.handle, isDemo: true };
-      return next();
-    }
     const token = readSessionToken(request);
     if (!token || token.length > 128) {
       if (optional) return response.json({ user: null });
@@ -606,13 +599,8 @@ export function createApp(db) {
     }
   });
 
-  // Vercel is configured as a public, sessionless demo. Every visitor shares
-  // the seeded demo workspace, so stateless function instances cannot report a
-  // missing in-memory session as an expiry. Local/self-hosted deployments retain
-  // normal account-backed sessions.
-  const sessionlessDemo = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-  const requireAuth = authenticatedUser(db, false, sessionlessDemo);
-  const optionalAuth = authenticatedUser(db, true, sessionlessDemo);
+  const requireAuth = authenticatedUser(db);
+  const optionalAuth = authenticatedUser(db, true);
   app.get('/api/auth/me', optionalAuth, (request, response) => response.json({ user: request.user ?? null }));
   app.post('/api/auth/logout', (request, response) => {
     const token = readSessionToken(request);
