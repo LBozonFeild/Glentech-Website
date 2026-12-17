@@ -736,10 +736,10 @@ function App() {
                 </section>
               </div>
             </details>
-            <div className="topbar-badge"><span className="status-dot" /> {authUser.isDemo ? 'Shared demo workspace' : 'Private student space'}</div>
-            {!authUser.isDemo && <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
+            <div className="topbar-badge"><span className="status-dot" /> Private student space</div>
+            <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
               {authBusy ? 'Signing out…' : 'Sign out'}
-            </button>}
+            </button>
           </div>
         </header>
 
