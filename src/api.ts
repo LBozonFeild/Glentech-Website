@@ -17,8 +17,19 @@ function isArenaPreview(): boolean {
   }
 }
 
+function isEmbeddedContext(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function needsPreviewSessionFallback(): boolean {
+  return isArenaPreview() || isEmbeddedContext();
+}
+
 function readPreviewSessionToken(): string {
-  if (!isArenaPreview()) return '';
   if (inMemoryPreviewSessionToken) return inMemoryPreviewSessionToken;
   try {
     const token = window.sessionStorage.getItem(PREVIEW_SESSION_KEY);
@@ -33,7 +44,6 @@ function readPreviewSessionToken(): string {
 
 function savePreviewSessionToken(token: string, rememberMe: boolean): void {
   inMemoryPreviewSessionToken = token;
-  if (!isArenaPreview()) return;
   try { window.sessionStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
   try { window.localStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
   try {
@@ -51,11 +61,7 @@ function clearPreviewSessionToken(): void {
 
 async function authenticate(path: '/api/auth/register' | '/api/auth/login', input: { name?: string; email: string; password: string; rememberMe: boolean }): Promise<AuthResult> {
   const result = await request<AuthResult>(path, { method: 'POST', body: JSON.stringify(input) });
-  if (isArenaPreview()) {
-    if (!result.previewSessionToken) {
-      clearPreviewSessionToken();
-      throw new Error('The preview server did not issue an embedded session. Reload the latest preview and try again.');
-    }
+  if (result.previewSessionToken) {
     savePreviewSessionToken(result.previewSessionToken, input.rememberMe);
     try {
       const verification = await request<{ user: AuthUser | null }>('/api/auth/me');
@@ -66,6 +72,9 @@ async function authenticate(path: '/api/auth/register' | '/api/auth/login', inpu
       clearPreviewSessionToken();
       throw error;
     }
+  } else if (needsPreviewSessionFallback()) {
+    clearPreviewSessionToken();
+    throw new Error('The embedded preview did not issue a session token. Reload the latest preview and try again.');
   }
   return result;
 }
@@ -74,7 +83,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method || 'GET').toUpperCase();
   const isCredentialSubmission = path === '/api/auth/register' || path === '/api/auth/login';
   const previewToken = isCredentialSubmission ? '' : readPreviewSessionToken();
-  const isPreviewCredentialSubmission = isCredentialSubmission && isArenaPreview();
+  const isPreviewCredentialSubmission = isCredentialSubmission && needsPreviewSessionFallback();
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
   if (isPreviewCredentialSubmission) headers.set('x-studyspace-preview-session', 'arena');

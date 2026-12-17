@@ -51,7 +51,9 @@ describe('API error diagnostics', () => {
     const sessionStorage = storage();
     const localStorage = storage();
     vi.stubGlobal('window', {
-      location: { hostname: '3001-preview-check.e2b.app' },
+      location: { hostname: 'preview-frame.internal' },
+      self: {},
+      top: {},
       sessionStorage,
       localStorage,
     });
