@@ -6,9 +6,10 @@ export const DEMO_ACCOUNT_EMAIL = 'demo@studyspace.local';
 export const DEMO_ACCOUNT_PASSWORD = 'StudySpaceDemo2026!';
 
 export async function ensureDemoAccount(db) {
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
   if (
     process.env.ENABLE_DEMO_ACCOUNT === 'false'
-    || (process.env.NODE_ENV === 'production' && process.env.ENABLE_DEMO_ACCOUNT !== 'true')
+    || (process.env.NODE_ENV === 'production' && process.env.ENABLE_DEMO_ACCOUNT !== 'true' && !isVercel)
   ) {
     return null;
   }

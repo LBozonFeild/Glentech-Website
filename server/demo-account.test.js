@@ -41,6 +41,32 @@ test('seeds an idempotent demo account with its own sample workspace when enable
   }
 });
 
+test('seeds the demo account for Vercel production deployments by default', async () => {
+  const previous = {
+    enable: process.env.ENABLE_DEMO_ACCOUNT,
+    nodeEnv: process.env.NODE_ENV,
+    vercel: process.env.VERCEL,
+    vercelEnv: process.env.VERCEL_ENV,
+  };
+  delete process.env.ENABLE_DEMO_ACCOUNT;
+  process.env.NODE_ENV = 'production';
+  process.env.VERCEL = '1';
+  delete process.env.VERCEL_ENV;
+  const db = createDatabase(':memory:');
+
+  try {
+    const account = await ensureDemoAccount(db);
+    assert.equal(account.email, DEMO_ACCOUNT_EMAIL);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(account.id).count, 2);
+  } finally {
+    db.close();
+    restoreEnvironment('ENABLE_DEMO_ACCOUNT', previous.enable);
+    restoreEnvironment('NODE_ENV', previous.nodeEnv);
+    restoreEnvironment('VERCEL', previous.vercel);
+    restoreEnvironment('VERCEL_ENV', previous.vercelEnv);
+  }
+});
+
 test('does not create the demo account when explicitly disabled', async () => {
   const previous = process.env.ENABLE_DEMO_ACCOUNT;
   process.env.ENABLE_DEMO_ACCOUNT = 'false';

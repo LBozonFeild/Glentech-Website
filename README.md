@@ -24,7 +24,7 @@ npm run build
 
 StudySpace has real, server-backed student registration and sign-in. The API requires a valid session for all study data; only health and account-session endpoints are public. The desktop sign-in panel sits on the right at about 38% of the viewport, and the account form fills the mobile screen.
 
-For local and Arena preview demos, sign in with **demo@studyspace.local** / **StudySpaceDemo2026!**. The writable shared demo account is initialized with its own sample workspace. It is disabled when `NODE_ENV=production` unless `ENABLE_DEMO_ACCOUNT=true`; set `ENABLE_DEMO_ACCOUNT=false` to disable it in development. Do not use the shared demo account for private information.
+For local, Arena preview, and Vercel demos, sign in with **demo@studyspace.local** / **StudySpaceDemo2026!**. The writable shared demo account is initialized with its own sample workspace. It is enabled by default in development and on Vercel; elsewhere, it is disabled when `NODE_ENV=production` unless `ENABLE_DEMO_ACCOUNT=true`. Set `ENABLE_DEMO_ACCOUNT=false` to disable it. Do not use the shared demo account for private information.
 
 - **Passwords are not stored in plain text.** This Node built-in implementation uses `crypto.scrypt` with a unique 16-byte salt, 64-byte derived key, and `N=2^17`, `r=8`, `p=1` (about 128 MiB of memory), matching OWASP's scrypt fallback profile. OWASP prefers Argon2id where available; review the choice before wider deployment. Registration requires at least 10 characters. See the [OWASP Password Storage Cheat Sheet](https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Password_Storage_Cheat_Sheet.md).
 - **Sessions are server-backed.** The browser receives a cryptographically random 256-bit session token; only a SHA-256 hash is stored in SQLite. Cookies use HttpOnly and SameSite=Lax locally. Arena's embedded `.e2b.app` preview adds SameSite=None, Secure, and Partitioned; if the browser still blocks embedded cookies, the preview also uses the opaque token as a Bearer credential stored in origin-scoped browser storage. That fallback is only issued for the preview and follows the same expiry and sign-out revocation rules. “Remember me” keeps a session for 30 days; otherwise it expires after 12 hours. See the [OWASP Session Management Cheat Sheet](https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Session_Management_Cheat_Sheet.md).
@@ -36,6 +36,10 @@ For local and Arena preview demos, sign in with **demo@studyspace.local** / **St
 - **Request limits.** Mutating requests are rate-limited; login and registration have tighter limits. Each record type has a cap, and request bodies over 64 KB are rejected with `413`.
 
 The API binds to `127.0.0.1` by default. Do not expose it publicly without a production deployment review (including TLS, backups, account recovery, operational rate limiting, and privacy requirements). There is no email verification or password-recovery flow in this local project.
+
+## Vercel demo deployment
+
+`vercel.json` builds the Vite app as static files and routes `/api/*` through one Node.js function. For this demo-only Vercel mode, the API uses an in-memory SQLite database: it resets when a function instance is recycled, and separate instances may not share changes. Use the shared demo account for a quick preview; do not rely on registered accounts or study changes being saved. Vercel must use Node.js 22.5 or newer for the built-in `node:sqlite` module. Connect a persistent database before using this deployment for real student accounts.
 
 ## Browser visual check
 
