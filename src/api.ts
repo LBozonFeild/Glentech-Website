@@ -52,8 +52,20 @@ function clearPreviewSessionToken(): void {
 async function authenticate(path: '/api/auth/register' | '/api/auth/login', input: { name?: string; email: string; password: string; rememberMe: boolean }): Promise<AuthResult> {
   const result = await request<AuthResult>(path, { method: 'POST', body: JSON.stringify(input) });
   if (isArenaPreview()) {
-    if (result.previewSessionToken) savePreviewSessionToken(result.previewSessionToken, input.rememberMe);
-    else clearPreviewSessionToken();
+    if (!result.previewSessionToken) {
+      clearPreviewSessionToken();
+      throw new Error('The preview server did not issue an embedded session. Reload the latest preview and try again.');
+    }
+    savePreviewSessionToken(result.previewSessionToken, input.rememberMe);
+    try {
+      const verification = await request<{ user: AuthUser | null }>('/api/auth/me');
+      if (verification.user?.id !== result.user.id) {
+        throw new Error('The preview server did not verify the new session. Reload the preview and sign in again.');
+      }
+    } catch (error) {
+      clearPreviewSessionToken();
+      throw error;
+    }
   }
   return result;
 }
@@ -62,17 +74,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method || 'GET').toUpperCase();
   const isCredentialSubmission = path === '/api/auth/register' || path === '/api/auth/login';
   const previewToken = isCredentialSubmission ? '' : readPreviewSessionToken();
+  const isPreviewCredentialSubmission = isCredentialSubmission && isArenaPreview();
+  const headers = new Headers(init?.headers);
+  if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  if (isPreviewCredentialSubmission) headers.set('x-studyspace-preview-session', 'arena');
+  if (previewToken) headers.set('authorization', `Bearer ${previewToken}`);
   let response: Response;
   try {
     response = await fetch(path, {
       credentials: 'same-origin',
       cache: 'no-store',
       ...init,
-      headers: {
-        ...(previewToken ? { authorization: `Bearer ${previewToken}` } : {}),
-        ...(init?.body ? { 'content-type': 'application/json' } : {}),
-        ...init?.headers,
-      },
+      headers,
     });
   } catch (cause) {
     const reason = cause instanceof Error && cause.message ? ` (${cause.message})` : '';

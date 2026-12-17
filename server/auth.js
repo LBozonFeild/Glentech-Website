@@ -76,10 +76,13 @@ export function readSessionToken(request) {
 }
 
 export function isArenaPreviewRequest(request) {
+  if (String(request.headers['x-studyspace-preview-session'] || '').toLowerCase() === 'arena') return true;
   const hostValues = [request.headers.host, request.headers['x-forwarded-host']];
-  try {
-    if (request.headers.origin) hostValues.push(new URL(request.headers.origin).hostname);
-  } catch { /* Ignore malformed optional Origin headers. */ }
+  for (const value of [request.headers.origin, request.headers.referer]) {
+    try {
+      if (value) hostValues.push(new URL(value).hostname);
+    } catch { /* Ignore malformed optional Origin and Referer headers. */ }
+  }
   return hostValues.some((value) => String(value || '').split(':')[0].toLowerCase().endsWith('.e2b.app'));
 }
 

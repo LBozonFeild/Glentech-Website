@@ -220,7 +220,7 @@ test('Arena preview bearer fallback authenticates protected APIs and revokes ses
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        origin: 'https://3001-preview-check.e2b.app',
+        'x-studyspace-preview-session': 'arena',
       },
       body: JSON.stringify({
         name: 'Preview Student',
@@ -232,6 +232,9 @@ test('Arena preview bearer fallback authenticates protected APIs and revokes ses
     assert.equal(registration.status, 201);
     const { user, previewSessionToken } = await registration.json();
     assert.match(previewSessionToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.match(registration.headers.get('set-cookie') ?? '', /SameSite=None/);
+    assert.match(registration.headers.get('set-cookie') ?? '', /Secure/);
+    assert.match(registration.headers.get('set-cookie') ?? '', /Partitioned/);
 
     const currentUser = await rawFetch(`${baseUrl}/api/auth/me`, {
       headers: { authorization: `Bearer ${previewSessionToken}` },

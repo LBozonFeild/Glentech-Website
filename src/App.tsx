@@ -320,7 +320,8 @@ function App() {
     clearStudentWorkspace();
     setAuthUser(null);
     setAuthChecked(true);
-    setAuthError('Your session expired. Sign in again.');
+    const detail = requestError instanceof Error ? requestError.message : 'The session could not be verified.';
+    setAuthError(`Your session expired. Sign in again. Details: ${detail}`);
     return true;
   }, [clearStudentWorkspace]);
 

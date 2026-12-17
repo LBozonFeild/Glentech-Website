@@ -62,14 +62,17 @@ describe('API error diagnostics', () => {
         expiresAt: '2027-01-01T00:00:00.000Z',
         previewSessionToken: token,
       }), { status: 201, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' } }), { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
     await api.register({ name: 'Preview Student', email: 'preview@example.test', password: 'A secure passphrase 2026', rememberMe: false });
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('x-studyspace-preview-session')).toBe('arena');
     expect(sessionStorage.getItem('studyspace-preview-session')).toBe(token);
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('authorization')).toBe(`Bearer ${token}`);
     await expect(api.subjects()).resolves.toEqual([]);
-    expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({ authorization: `Bearer ${token}` });
+    expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get('authorization')).toBe(`Bearer ${token}`);
     await api.logout();
     expect(sessionStorage.getItem('studyspace-preview-session')).toBeNull();
     expect(localStorage.getItem('studyspace-preview-session')).toBeNull();
@@ -81,6 +84,7 @@ describe('API error diagnostics', () => {
         expiresAt: '2027-01-01T00:00:00.000Z',
         previewSessionToken: rememberedToken,
       }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' } }), { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     await api.login({ email: 'preview@example.test', password: 'A secure passphrase 2026', rememberMe: true });
     expect(localStorage.getItem('studyspace-preview-session')).toBe(rememberedToken);
