@@ -675,11 +675,6 @@ function App() {
         </nav>
 
         <div className="sidebar-spacer" />
-        <div className="sidebar-tip">
-          <div className="tip-icon"><Icon name="book" size={18} /></div>
-          <strong>A note for later</strong>
-          <p>If your focus wanders, pause. You can come back to one question.</p>
-        </div>
         <div className="sidebar-profile">
           <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
           <div><strong>{authUser.handle}</strong></div>
