@@ -61,7 +61,7 @@ The browser check first verifies the sign-in and registration layouts at desktop
 - Review progress from saved tasks, quiz attempts, grades, and focus sessions, including an accessible seven-day focus chart.
 - Choose Paper & Ink (the default notebook theme, with ruled pages, binder holes, ragged paper edges, and subtle paper texture), Blue Graph, or Rosewood. All themes use the same locally bundled handwritten font. Adjust the accent color or enable large text and high contrast. Display preferences and each student's active timer are stored in the current browser; study records and sessions are stored in local SQLite.
 
-The Study Helper and practice-focus helper are explainable, rules-based features—not live language-model services. Suggestions respond to current tasks, quiz results, available time, or a typed practice topic. Reviewed quizzes are fixed sample content, not generated answers. Rules can still mis-rank a task and sample questions may not match every course, so check class materials.
+The Study Helper and practice-focus helper are explainable, rules-based features—not live language-model services. The combined Study Helper ranks open tasks using due dates, priorities, available time, recent quiz performance, and saved school/coaching conflicts. It also surfaces the latest missed quiz topic for the recommended task's subject and links directly to that subject's reviewed practice. Reviewed quizzes are fixed sample content, not generated answers. Rules can still mis-rank a task and sample questions may not match every course, so check class materials.
 
 ## Local storage
 

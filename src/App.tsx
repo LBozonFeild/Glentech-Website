@@ -784,7 +784,7 @@ function TodayScreen({
             <div className="assistant-mark"><Icon name="arrow" size={21} /></div>
             <div><div className="panel-kicker">STUDY HELPER · RULE-BASED</div><h2>Need a place to start?</h2></div>
           </div>
-          <p className="panel-description">Choose a time to get one task suggestion and a short reason.</p>
+          <p className="panel-description">I’ll combine deadlines, saved schedule conflicts, and recent quiz results to suggest a next step—and a review topic when one needs attention.</p>
           <div className="planner-controls">
             <label className="field compact-field"><span>Available time</span><select value={availableMinutes} onChange={(event) => onAvailableMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option><option value={60}>1 hour</option></select></label>
             <label className="field compact-field"><span>Subject <em>(optional)</em></span><select value={selectedSubject} onChange={(event) => onSelectedSubject(event.target.value)}><option value="">Any subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
@@ -796,7 +796,8 @@ function TodayScreen({
             <div className="recommendation-title"><span className="recommendation-icon"><Icon name={plan.kind === 'empty' ? 'learn' : 'arrow'} size={18} /></span><div><strong>{plan.kind === 'recommendation' ? plan.task?.title : 'A fresh start'}</strong><span>{plan.kind === 'recommendation' ? `${plan.task?.subjectName} · about ${plan.suggestedMinutes} min` : plan.message}</span></div></div>
             {plan.kind === 'recommendation' && <>
               <ul className="reason-list">{plan.rationale.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-              {plan.task && <button className="text-action" type="button" onClick={() => onOpenLearn(plan.task!.subjectId)}>Open learning space <Icon name="arrow" size={15} /></button>}
+              {plan.practiceTopic && <p className="planner-practice-link">Practice focus from your latest quiz: <strong>{plan.practiceTopic}</strong></p>}
+              {plan.task && <button className="text-action" type="button" onClick={() => onOpenLearn(plan.task!.subjectId)}>{plan.practiceTopic ? `Practice ${plan.practiceTopic}` : 'Open learning space'} <Icon name="arrow" size={15} /></button>}
             </>}
             <p className="planner-disclaimer">{plan.disclaimer}</p>
           </div>}

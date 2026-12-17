@@ -165,6 +165,7 @@ export interface StudyPlan {
   kind: 'recommendation' | 'empty';
   task: Pick<Task, 'id' | 'title' | 'subjectId' | 'subjectName' | 'subjectColor' | 'dueAt' | 'priority' | 'estimatedMinutes'> | null;
   suggestedMinutes: number | null;
+  practiceTopic?: string | null;
   rationale: string[];
   message: string;
   disclaimer: string;

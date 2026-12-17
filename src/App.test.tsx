@@ -131,7 +131,7 @@ function setApiDefaults() {
   vi.mocked(api.createNote).mockResolvedValue(notes[0]);
   vi.mocked(api.createQuizAttempt).mockResolvedValue(attempts[0]);
   vi.mocked(api.studyPlan).mockResolvedValue({
-    kind: 'recommendation', task, suggestedMinutes: 25, rationale: ['This task fits your available time.'],
+    kind: 'recommendation', task, suggestedMinutes: 25, practiceTopic: 'Equivalent fractions', rationale: ['This task fits your available time.'],
     message: 'Try this next.', disclaimer: 'This suggestion follows a few simple rules, not a prediction.',
   });
   vi.mocked(api.practiceFocus).mockImplementation(async ({ subjectId, topic }) => ({
@@ -276,6 +276,8 @@ describe('StudySpace user journeys', () => {
 
     expect(await screen.findByText('This task fits your available time.')).toBeTruthy();
     expect(screen.getByText(/simple rules, not a prediction/i)).toBeTruthy();
+    expect(screen.getByText('Equivalent fractions')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Practice Equivalent fractions' })).toBeTruthy();
     expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-biology' });
   });
 
