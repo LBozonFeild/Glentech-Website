@@ -247,10 +247,14 @@ function AuthExperience({
           <p className="auth-intro">{mode === 'login' ? 'Sign in to pick up where you left off.' : 'Create your student account to keep your work together.'}</p>
           {error && <div className="auth-error" role="alert">{error}</div>}
           <form className="auth-form" onSubmit={submit}>
-            <label className="auth-field"><span>Handle</span><input name="handle" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,23}" placeholder={mode === 'register' ? 'Choose a handle' : 'Enter your handle'} required disabled={submitting} /></label>
+            <label className="auth-field"><span>Handle / username</span><input name="handle" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,23}" placeholder={mode === 'register' ? 'Choose a handle' : 'Enter your handle'} required disabled={submitting} /></label>
             <label className="auth-field"><span>Password</span><div className="auth-password-input">
               <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 10 : undefined} maxLength={128} placeholder={mode === 'register' ? 'At least 10 characters' : 'Enter your password'} required disabled={submitting} />
-              <button className="auth-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={submitting}>{showPassword ? 'Hide' : 'Show'}</button>
+              <button className="auth-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={submitting}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {showPassword ? <><path d="M3 3l18 18" /><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.7 4.3 10 7-0.5 1-1.4 2.2-2.7 3.3M6.2 6.2C4 7.6 2.6 9.7 2 12c1.3 2.7 4.8 7 10 7 1.3 0 2.5-.3 3.6-.8" /></> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>}
+                </svg>
+              </button>
             </div></label>
             <label className="auth-remember"><input name="rememberMe" type="checkbox" disabled={submitting} /><span>Remember me on this device</span></label>
             <button className="auth-submit" type="submit" disabled={submitting}>

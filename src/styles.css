@@ -1930,7 +1930,7 @@ html, body, .app-shell { background: #30463b; }
 .auth-field input { background: #fffefa; border: 1px solid #dedbce; border-radius: 5px; color: #2e342a; font-size: 13px; min-height: 47px; outline: none; padding: 0 13px; transition: border-color .16s ease, box-shadow .16s ease; width: 100%; }
 .auth-password-input { position: relative; }
 .auth-password-input input { padding-right: 72px; }
-.auth-password-toggle { background: transparent; border: 0; border-radius: 4px; color: #35614d; cursor: pointer; font-size: 11px; font-weight: 700; min-height: 34px; padding: 0 9px; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); }
+.auth-password-toggle { align-items: center; background: transparent; border: 0; border-radius: 4px; color: #35614d; cursor: pointer; display: flex; justify-content: center; min-height: 38px; min-width: 38px; padding: 0; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); }
 .auth-password-toggle:focus-visible { outline: 2px solid #35614d; outline-offset: 1px; }
 .auth-password-toggle:disabled { cursor: not-allowed; opacity: .55; }
 .auth-field input::placeholder { color: #a5a193; }

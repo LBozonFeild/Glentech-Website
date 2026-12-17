@@ -197,7 +197,7 @@ describe('StudySpace user journeys', () => {
     expect(screen.queryByRole('heading', { name: 'Today at the desk' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Create an account' }));
     expect(screen.getByRole('heading', { name: 'A fresh start.' })).toBeTruthy();
-    await user.type(screen.getByLabelText('Handle'), 'ari_student');
+    await user.type(screen.getByLabelText('Handle / username'), 'ari_student');
     await user.type(screen.getByLabelText('Password'), 'A secure passphrase 2026');
     const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
     expect(passwordInput.type).toBe('password');
