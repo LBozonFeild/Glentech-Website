@@ -34,8 +34,8 @@ const MAX_GRADES = 2000;
 const MAX_QUIZ_ATTEMPTS = 5000;
 const MAX_COACHING = 200;
 const MAX_ACTIVE_FOCUS = 50;
-const STANDARD_SESSION_MS = 12 * 60 * 60 * 1000;
-const REMEMBERED_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const STANDARD_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const REMEMBERED_SESSION_MS = 90 * 24 * 60 * 60 * 1000;
 const caieSubjectNames = new Map(caieSubjectCatalog.subjects.map(({ name }) => [name.toLocaleLowerCase(), name]));
 
 // In-memory fixed-window rate limiter keyed by client address. Only mutating
@@ -515,7 +515,7 @@ function createSession(db, request, response, userId, rememberMe) {
   const expiresAt = new Date(Date.now() + lifetime).toISOString();
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .run(hashSessionToken(token), userId, expiresAt);
-  const maxAge = rememberMe ? Math.floor(lifetime / 1000) : undefined;
+  const maxAge = Math.floor(lifetime / 1000);
   response.setHeader('Set-Cookie', sessionCookie(request, token, maxAge));
   return {
     expiresAt,
