@@ -262,16 +262,17 @@ function schoolConflicts(db, task, userId) {
   if (!task.plannedDate || task.plannedStartMinute === null || task.plannedStartMinute === undefined) return [];
   const dayOfWeek = new Date(`${task.plannedDate}T00:00:00.000Z`).getUTCDay();
   const taskEndMinute = task.plannedStartMinute + task.estimatedMinutes;
+  const schoolStartMinute = 7 * 60;
   return db.prepare(`
-    SELECT id, day_of_week AS dayOfWeek, start_minute AS startMinute, end_minute AS endMinute
+    SELECT id, day_of_week AS dayOfWeek, end_minute AS endMinute
       FROM school_sessions
-     WHERE user_id = ? AND day_of_week = ? AND start_minute < ? AND end_minute > ?
-     ORDER BY start_minute
-  `).all(userId, dayOfWeek, taskEndMinute, task.plannedStartMinute).map((session) => ({
+     WHERE user_id = ? AND day_of_week = ? AND ? > ? AND ? <= end_minute
+     ORDER BY end_minute
+  `).all(userId, dayOfWeek, taskEndMinute, schoolStartMinute, taskEndMinute).map((session) => ({
     id: session.id,
     title: 'School hours',
     dayOfWeek: session.dayOfWeek,
-    startTime: minuteToTime(session.startMinute),
+    startTime: minuteToTime(schoolStartMinute),
     endTime: minuteToTime(session.endMinute),
   }));
 }

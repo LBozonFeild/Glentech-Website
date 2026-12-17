@@ -895,7 +895,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
   const [coachingFormError, setCoachingFormError] = useState('');
   const [schoolFormError, setSchoolFormError] = useState('');
   const [schoolDays, setSchoolDays] = useState<number[]>(() => schoolSessions.map((session) => session.dayOfWeek));
-  const [schoolStartTime, setSchoolStartTime] = useState(() => schoolSessions[0]?.startTime ?? '');
+  const [schoolStartTime] = useState('07:00');
   const [schoolEndTime, setSchoolEndTime] = useState(() => schoolSessions[0]?.endTime ?? '');
   const visibleTasks = tasks.filter((task) => filterSubject === 'all' || task.subjectId === filterSubject);
 
@@ -1003,7 +1003,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
             <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" aria-describedby="planned-slot-help" /></label>
             <button className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
           </div>
-          <p className="form-hint" id="planned-slot-help">Add your weekly hours in School times and recurring lessons in Coaching times. Set both a study date and start time to check for overlaps; overlapping plans are still saved.</p>
+          <p className="form-hint" id="planned-slot-help">Add your school end time and recurring lessons in Coaching times. School warnings check only whether a planned task ends between 7:00 AM and school end; plans are still saved.</p>
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
@@ -1035,7 +1035,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
       </section>
       <section className="panel school-panel">
         <div className="section-heading"><div><p className="panel-kicker">SCHOOL WEEK</p><h2>School times</h2></div><span className="section-count">{schoolSessions.length}</span></div>
-        <p className="school-description">Choose the days you attend school and your usual hours. Only Sunday through Thursday can be selected.</p>
+        <p className="school-description">Choose your school days and the time school ends. School is assumed to start at 7:00 AM; warnings are based only on when a planned task ends. Only Sunday through Thursday can be selected.</p>
         <form className="school-form" onSubmit={(event) => void submitSchoolSchedule(event)}>
           <div className="school-form-grid">
             <fieldset className="school-day-fieldset">
@@ -1059,7 +1059,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
                 })}
               </div>
             </fieldset>
-            <label className="field"><span>School starts</span><input type="time" value={schoolStartTime} onChange={(event) => setSchoolStartTime(event.target.value)} required={schoolDays.length > 0} /></label>
+            <label className="field"><span>School starts</span><input type="time" value={schoolStartTime} readOnly aria-readonly="true" /></label>
             <label className="field"><span>School ends</span><input type="time" value={schoolEndTime} onChange={(event) => setSchoolEndTime(event.target.value)} required={schoolDays.length > 0} /></label>
             <button className="button button-primary" type="submit" disabled={schoolSaving || (schoolDays.length === 0 && schoolSessions.length === 0)}>
               <Icon name="plus" size={17} />{schoolSaving ? 'Saving…' : schoolDays.length === 0 && schoolSessions.length > 0 ? 'Clear school times' : 'Save school times'}

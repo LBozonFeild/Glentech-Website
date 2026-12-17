@@ -554,7 +554,7 @@ test('warns when a planned study slot overlaps weekly coaching, without blocking
   });
 });
 
-test('planned study slots warn when they overlap a selected school day', async () => {
+test('school warnings check only task end time, using 7 AM as the school start', async () => {
   await withServer(async (baseUrl) => {
     const scheduleResponse = await fetch(`${baseUrl}/api/school-sessions`, {
       method: 'PUT',
@@ -579,7 +579,28 @@ test('planned study slots warn when they overlap a selected school day', async (
     assert.equal(task.schoolConflicts.length, 1);
     assert.equal(task.schoolConflicts[0].title, 'School hours');
     assert.equal(task.schoolConflicts[0].dayOfWeek, 1);
+    assert.equal(task.schoolConflicts[0].startTime, '07:00');
     assert.deepEqual(task.coachingConflicts, []);
+
+    const endsBeforeSchool = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        subjectId: 'subject-math', title: 'Finish before school', plannedDate: '2026-12-14',
+        plannedStartTime: '06:00', estimatedMinutes: 60,
+      }),
+    }).then((result) => result.json());
+    assert.deepEqual(endsBeforeSchool.schoolConflicts, [], 'a task ending exactly at 7 AM does not trigger a warning');
+
+    const startsBeforeSchoolButEndsDuringIt = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        subjectId: 'subject-math', title: 'End after school starts', plannedDate: '2026-12-14',
+        plannedStartTime: '06:30', estimatedMinutes: 60,
+      }),
+    }).then((result) => result.json());
+    assert.equal(startsBeforeSchoolButEndsDuringIt.schoolConflicts.length, 1);
 
     const listed = await fetch(`${baseUrl}/api/tasks`).then((result) => result.json());
     assert.equal(listed.find((item) => item.id === task.id).schoolConflicts.length, 1);

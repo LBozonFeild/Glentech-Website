@@ -487,13 +487,13 @@ describe('StudySpace user journeys', () => {
 
     await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
     await user.click(screen.getByRole('checkbox', { name: 'Thursday' }));
-    fireEvent.change(screen.getByLabelText('School starts'), { target: { value: '08:00' } });
+    expect((screen.getByLabelText('School starts') as HTMLInputElement).value).toBe('07:00');
     fireEvent.change(screen.getByLabelText('School ends'), { target: { value: '14:30' } });
     await user.click(screen.getByRole('button', { name: 'Save school times' }));
 
     expect(await screen.findByText('School schedule saved.')).toBeTruthy();
     expect(api.saveSchoolSchedule).toHaveBeenNthCalledWith(1, {
-      daysOfWeek: [0, 4], startTime: '08:00', endTime: '14:30',
+      daysOfWeek: [0, 4], startTime: '07:00', endTime: '14:30',
     });
     expect(document.querySelector('.school-list')?.textContent).toContain('Sunday');
     expect(document.querySelector('.school-list')?.textContent).toContain('Thursday');
@@ -501,7 +501,7 @@ describe('StudySpace user journeys', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
     await user.click(screen.getByRole('button', { name: 'Save school times' }));
     expect(api.saveSchoolSchedule).toHaveBeenNthCalledWith(2, {
-      daysOfWeek: [4], startTime: '08:00', endTime: '14:30',
+      daysOfWeek: [4], startTime: '07:00', endTime: '14:30',
     });
     await waitFor(() => expect(document.querySelector('.school-list')?.textContent).not.toContain('Sunday'));
     expect(document.querySelector('.school-list')?.textContent).toContain('Thursday');
@@ -514,14 +514,14 @@ describe('StudySpace user journeys', () => {
       title: 'Revise during school',
       plannedDate: '2026-12-14',
       plannedStartTime: '13:30',
-      schoolConflicts: [{ id: 'school-monday', title: 'School hours', dayOfWeek: 1, startTime: '08:00', endTime: '14:00' }],
+      schoolConflicts: [{ id: 'school-monday', title: 'School hours', dayOfWeek: 1, startTime: '07:00', endTime: '14:00' }],
     };
     vi.mocked(api.tasks).mockResolvedValue([conflictingTask]);
     const user = userEvent.setup();
     await renderApp();
     await user.click(screen.getByRole('button', { name: /My work/ }));
 
-    expect((await screen.findByRole('note')).textContent).toMatch(/Overlaps school hours \(Mon, 8:00 AM–2:00 PM\)/);
+    expect((await screen.findByRole('note')).textContent).toMatch(/Overlaps school hours \(Mon, 7:00 AM–2:00 PM\)/);
     expect(screen.getByRole('note').textContent).toMatch(/This plan is saved; consider another time/i);
   });
 
