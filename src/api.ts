@@ -1,4 +1,4 @@
-import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 export interface AuthResult {
   user: AuthUser;
@@ -59,7 +59,7 @@ function clearPreviewSessionToken(): void {
   try { window.localStorage.removeItem(PREVIEW_SESSION_KEY); } catch { /* Storage may be unavailable in a restricted embedded context. */ }
 }
 
-async function authenticate(path: '/api/auth/register' | '/api/auth/login', input: { name?: string; email: string; password: string; rememberMe: boolean }): Promise<AuthResult> {
+async function authenticate(path: '/api/auth/register' | '/api/auth/login', input: { handle: string; password: string; rememberMe: boolean }): Promise<AuthResult> {
   const result = await request<AuthResult>(path, { method: 'POST', body: JSON.stringify(input) });
   if (result.previewSessionToken) {
     savePreviewSessionToken(result.previewSessionToken, input.rememberMe);
@@ -139,8 +139,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   currentUser: () => request<{ user: AuthUser | null }>('/api/auth/me'),
-  register: (input: { name: string; email: string; password: string; rememberMe: boolean }) => authenticate('/api/auth/register', input),
-  login: (input: { email: string; password: string; rememberMe: boolean }) => authenticate('/api/auth/login', input),
+  register: (input: { handle: string; password: string; rememberMe: boolean }) => authenticate('/api/auth/register', input),
+  login: (input: { handle: string; password: string; rememberMe: boolean }) => authenticate('/api/auth/login', input),
   logout: async () => {
     await request<void>('/api/auth/logout', { method: 'POST' });
     clearPreviewSessionToken();
@@ -154,6 +154,9 @@ export const api = {
     request<CoachingSession>('/api/coaching-sessions', { method: 'POST', body: JSON.stringify(input) }),
   deleteCoachingSession: (id: string) =>
     request<void>(`/api/coaching-sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  schoolSessions: () => request<SchoolSession[]>('/api/school-sessions'),
+  saveSchoolSchedule: (input: { daysOfWeek: number[]; startTime?: string; endTime?: string }) =>
+    request<SchoolSession[]>('/api/school-sessions', { method: 'PUT', body: JSON.stringify(input) }),
   focusSessions: () => request<FocusSession[]>('/api/focus-sessions'),
   startFocusSession: (input: FocusStartInput) =>
     request<FocusStartResult>('/api/focus-sessions/start', { method: 'POST', body: JSON.stringify(input) }),

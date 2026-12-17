@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { api } from './api';
-import type { AuthUser, CoachingSession, FocusSession, GradeItem, GradeSummary, Note, Progress, QuizAttempt, Subject, Task } from './types';
+import type { AuthUser, CoachingSession, FocusSession, GradeItem, GradeSummary, Note, Progress, QuizAttempt, SchoolSession, Subject, Task } from './types';
 
 vi.mock('./api', () => ({
   api: {
@@ -20,6 +20,8 @@ vi.mock('./api', () => ({
     coachingSessions: vi.fn(),
     createCoachingSession: vi.fn(),
     deleteCoachingSession: vi.fn(),
+    schoolSessions: vi.fn(),
+    saveSchoolSchedule: vi.fn(),
     focusSessions: vi.fn(),
     startFocusSession: vi.fn(),
     createFocusSession: vi.fn(),
@@ -38,7 +40,7 @@ vi.mock('./api', () => ({
   },
 }));
 
-const authUser: AuthUser = { id: 'student-1', name: 'Sample Student', email: 'student@example.test' };
+const authUser: AuthUser = { id: 'student-1', handle: 'sample_student' };
 
 const subjects: Subject[] = [
   { id: 'subject-math', name: 'Mathematics (Syllabus D)', color: '#35614d', examDate: null, weeklyGoalMinutes: 180, archived: 0 },
@@ -109,6 +111,8 @@ function setApiDefaults() {
   vi.mocked(api.subjects).mockResolvedValue(subjects);
   vi.mocked(api.tasks).mockResolvedValue([task]);
   vi.mocked(api.coachingSessions).mockResolvedValue([coaching]);
+  vi.mocked(api.schoolSessions).mockResolvedValue([]);
+  vi.mocked(api.saveSchoolSchedule).mockResolvedValue([]);
   vi.mocked(api.focusSessions).mockResolvedValue([focusSession]);
   vi.mocked(api.grades).mockResolvedValue(grades);
   vi.mocked(api.gradeSummary).mockImplementation(async (targetGrade) => summaries(targetGrade));
@@ -193,21 +197,26 @@ describe('StudySpace user journeys', () => {
     expect(screen.queryByRole('heading', { name: 'Today at the desk' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Create an account' }));
     expect(screen.getByRole('heading', { name: 'A fresh start.' })).toBeTruthy();
-    await user.type(screen.getByLabelText('Your name'), 'Ari Student');
-    await user.type(screen.getByLabelText('Email address'), 'ari@example.test');
+    await user.type(screen.getByLabelText('Handle'), 'ari_student');
     await user.type(screen.getByLabelText('Password'), 'A secure passphrase 2026');
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(passwordInput.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(passwordInput.type).toBe('text');
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(passwordInput.type).toBe('password');
     await user.click(screen.getByRole('checkbox', { name: 'Remember me on this device' }));
     vi.mocked(api.register).mockResolvedValue({
-      user: { id: 'ari-id', name: 'Ari Student', email: 'ari@example.test' },
+      user: { id: 'ari-id', handle: 'ari_student' },
       expiresAt: '2027-01-13T00:00:00.000Z',
     });
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(await screen.findByRole('heading', { name: 'Today at the desk' })).toBeTruthy();
     expect(api.register).toHaveBeenCalledWith({
-      name: 'Ari Student', email: 'ari@example.test', password: 'A secure passphrase 2026', rememberMe: true,
+      handle: 'ari_student', password: 'A secure passphrase 2026', rememberMe: true,
     });
-    expect(screen.getByText('ari@example.test')).toBeTruthy();
+    expect(screen.getByText('ari_student')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(api.logout).toHaveBeenCalledOnce();
@@ -225,7 +234,7 @@ describe('StudySpace user journeys', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toMatch(/session expired/i);
     expect(screen.queryByText(task.title)).toBeNull();
-    expect(screen.queryByText(authUser.email)).toBeNull();
+    expect(screen.queryByText(authUser.handle)).toBeNull();
   });
 
   it('customizes and restores a saved color theme and accent', async () => {
@@ -454,6 +463,66 @@ describe('StudySpace user journeys', () => {
     expect(await screen.findByText('Coaching time removed.')).toBeTruthy();
     expect(screen.queryByText('Study coaching')).toBeNull();
     expect(api.deleteCoachingSession).toHaveBeenCalledWith('coaching-study');
+  });
+
+  it('lets students choose school attendance days only from Sunday through Thursday', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: /My work/ }));
+
+    expect(screen.getByRole('heading', { name: 'School times' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Friday' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Saturday' })).toBeNull();
+
+    vi.mocked(api.saveSchoolSchedule).mockImplementation(async (input) => {
+      const saved: SchoolSession[] = input.daysOfWeek.map((dayOfWeek) => ({
+        id: `school-${dayOfWeek}`,
+        dayOfWeek,
+        startTime: input.startTime || '',
+        endTime: input.endTime || '',
+      }));
+      vi.mocked(api.schoolSessions).mockResolvedValue(saved);
+      return saved;
+    });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Thursday' }));
+    fireEvent.change(screen.getByLabelText('School starts'), { target: { value: '08:00' } });
+    fireEvent.change(screen.getByLabelText('School ends'), { target: { value: '14:30' } });
+    await user.click(screen.getByRole('button', { name: 'Save school times' }));
+
+    expect(await screen.findByText('School schedule saved.')).toBeTruthy();
+    expect(api.saveSchoolSchedule).toHaveBeenNthCalledWith(1, {
+      daysOfWeek: [0, 4], startTime: '08:00', endTime: '14:30',
+    });
+    expect(document.querySelector('.school-list')?.textContent).toContain('Sunday');
+    expect(document.querySelector('.school-list')?.textContent).toContain('Thursday');
+
+    await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
+    await user.click(screen.getByRole('button', { name: 'Save school times' }));
+    expect(api.saveSchoolSchedule).toHaveBeenNthCalledWith(2, {
+      daysOfWeek: [4], startTime: '08:00', endTime: '14:30',
+    });
+    await waitFor(() => expect(document.querySelector('.school-list')?.textContent).not.toContain('Sunday'));
+    expect(document.querySelector('.school-list')?.textContent).toContain('Thursday');
+  });
+
+  it('shows a saved-plan warning when school hours overlap a study slot', async () => {
+    const conflictingTask: Task = {
+      ...task,
+      id: 'task-school-overlap',
+      title: 'Revise during school',
+      plannedDate: '2026-12-14',
+      plannedStartTime: '13:30',
+      schoolConflicts: [{ id: 'school-monday', title: 'School hours', dayOfWeek: 1, startTime: '08:00', endTime: '14:00' }],
+    };
+    vi.mocked(api.tasks).mockResolvedValue([conflictingTask]);
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: /My work/ }));
+
+    expect((await screen.findByRole('note')).textContent).toMatch(/Overlaps school hours \(Mon, 8:00 AM–2:00 PM\)/);
+    expect(screen.getByRole('note').textContent).toMatch(/This plan is saved; consider another time/i);
   });
 
   it('saves a study plan that overlaps coaching and shows a warning instead of blocking it', async () => {

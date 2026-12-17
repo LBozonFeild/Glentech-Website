@@ -14,8 +14,8 @@ async function testPasswordHash() {
 async function withServer(run) {
   const db = createDatabase(':memory:');
   const userId = randomUUID();
-  db.prepare('INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)')
-    .run(userId, 'Sample Student', 'student@example.test', await testPasswordHash());
+  db.prepare('INSERT INTO users (id, handle, password_hash) VALUES (?, ?, ?)')
+    .run(userId, 'sample_student', await testPasswordHash());
   seedDemoData(db, userId);
   const token = newSessionToken();
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
@@ -56,16 +56,16 @@ test('auth requires a session, registers and logs in students, isolates records,
     assert.equal(unauthenticated.status, 401);
     assert.match(unauthenticated.headers.get('set-cookie') ?? '', /Max-Age=0/);
 
-    const email = 'New.Student@example.test';
+    const handle = 'New.Student';
     const password = 'A secure passphrase 2026';
     const registration = await rawFetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'New Student', email, password, rememberMe: true }),
+      body: JSON.stringify({ handle, password, rememberMe: true }),
     });
     assert.equal(registration.status, 201);
     const registrationBody = await registration.json();
-    assert.equal(registrationBody.user.email, 'new.student@example.test');
+    assert.equal(registrationBody.user.handle, 'new.student');
     assert.equal(registrationBody.previewSessionToken, undefined, 'local sessions keep using HttpOnly cookies only');
     const registrationSetCookie = registration.headers.get('set-cookie') ?? '';
     const rememberedCookie = registrationSetCookie.split(';', 1)[0];
@@ -80,7 +80,7 @@ test('auth requires a session, registers and logs in students, isolates records,
     const thirtyDays = 30 * 24 * 60 * 60 * 1000;
     assert.ok(rememberedTimeLeft <= thirtyDays && rememberedTimeLeft > thirtyDays - 10_000);
 
-    const storedUser = db.prepare('SELECT id, password_hash AS passwordHash FROM users WHERE email = ?').get('new.student@example.test');
+    const storedUser = db.prepare('SELECT id, password_hash AS passwordHash FROM users WHERE handle = ?').get('new.student');
     assert.notEqual(storedUser.passwordHash, password);
     assert.match(storedUser.passwordHash, /^scrypt\$/);
 
@@ -90,7 +90,7 @@ test('auth requires a session, registers and logs in students, isolates records,
     });
     const scopedCollections = [
       '/api/subjects', '/api/tasks', '/api/notes', '/api/quiz-attempts', '/api/grades',
-      '/api/coaching-sessions', '/api/focus-sessions',
+      '/api/coaching-sessions', '/api/school-sessions', '/api/focus-sessions',
     ];
     const collectionsByStudent = new Map();
     for (const path of scopedCollections) {
@@ -119,6 +119,15 @@ test('auth requires a session, registers and logs in students, isolates records,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const scopedJson = (path, method, body) => jsonAs(rememberedCookie, path, method, body);
+    const ownSchoolSchedule = await scopedJson('/api/school-sessions', 'PUT', {
+      daysOfWeek: [0, 4], startTime: '08:00', endTime: '14:00',
+    });
+    assert.equal(ownSchoolSchedule.status, 200);
+    assert.equal((await ownSchoolSchedule.json()).length, 2);
+    assert.deepEqual(await fetchAs(sessionCookie, '/api/school-sessions').then((response) => response.json()), []);
+    assert.equal((await scopedJson('/api/school-sessions', 'PUT', {
+      daysOfWeek: [6], startTime: '08:00', endTime: '14:00',
+    })).status, 400);
     assert.equal((await scopedJson(`/api/subjects/${sampleSubjectId}`, 'PATCH', { name: 'Stolen subject' })).status, 404);
     assert.equal((await scopedJson(`/api/tasks/${sampleTask.id}`, 'PATCH', { title: 'Stolen task' })).status, 404);
     assert.equal((await scopedJson(`/api/notes/${sampleNote.id}`, 'PATCH', { title: 'Stolen note' })).status, 404);
@@ -157,14 +166,14 @@ test('auth requires a session, registers and logs in students, isolates records,
     const duplicate = await rawFetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Another Name', email: 'NEW.STUDENT@example.test', password }),
+      body: JSON.stringify({ handle: 'NEW.STUDENT', password }),
     });
     assert.equal(duplicate.status, 409);
 
     const wrongLogin = await rawFetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password: 'not-the-password' }),
+      body: JSON.stringify({ handle, password: 'not-the-password' }),
     });
     assert.equal(wrongLogin.status, 401);
 
@@ -187,7 +196,7 @@ test('auth requires a session, registers and logs in students, isolates records,
     const login = await rawFetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, rememberMe: false }),
+      body: JSON.stringify({ handle, password, rememberMe: false }),
     });
     assert.equal(login.status, 200);
     const shortLivedSetCookie = login.headers.get('set-cookie') ?? '';
@@ -223,8 +232,7 @@ test('Arena preview bearer fallback authenticates protected APIs and revokes ses
         'x-studyspace-preview-session': 'arena',
       },
       body: JSON.stringify({
-        name: 'Preview Student',
-        email: 'preview.student@example.test',
+        handle: 'preview_student',
         password: 'A secure preview passphrase 2026',
         rememberMe: true,
       }),
@@ -546,6 +554,38 @@ test('warns when a planned study slot overlaps weekly coaching, without blocking
   });
 });
 
+test('planned study slots warn when they overlap a selected school day', async () => {
+  await withServer(async (baseUrl) => {
+    const scheduleResponse = await fetch(`${baseUrl}/api/school-sessions`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ daysOfWeek: [1], startTime: '08:00', endTime: '14:00' }),
+    });
+    assert.equal(scheduleResponse.status, 200);
+
+    const response = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        subjectId: 'subject-math',
+        title: 'Review during school hours',
+        plannedDate: '2026-12-14',
+        plannedStartTime: '13:30',
+        estimatedMinutes: 30,
+      }),
+    });
+    assert.equal(response.status, 201);
+    const task = await response.json();
+    assert.equal(task.schoolConflicts.length, 1);
+    assert.equal(task.schoolConflicts[0].title, 'School hours');
+    assert.equal(task.schoolConflicts[0].dayOfWeek, 1);
+    assert.deepEqual(task.coachingConflicts, []);
+
+    const listed = await fetch(`${baseUrl}/api/tasks`).then((result) => result.json());
+    assert.equal(listed.find((item) => item.id === task.id).schoolConflicts.length, 1);
+  });
+});
+
 test('students can add and remove recurring coaching times, updating existing task warnings', async () => {
   await withServer(async (baseUrl) => {
     const invalidResponse = await fetch(`${baseUrl}/api/coaching-sessions`, {
@@ -592,6 +632,63 @@ test('students can add and remove recurring coaching times, updating existing ta
     assert.equal(removeResponse.status, 204);
     const listed = await fetch(`${baseUrl}/api/tasks`).then((response) => response.json());
     assert.equal(listed.find((item) => item.id === task.id).coachingConflicts.length, 0);
+  });
+});
+
+test('students can save school hours for selected Sunday-to-Thursday days only', async () => {
+  await withServer(async (baseUrl) => {
+    const schoolUrl = `${baseUrl}/api/school-sessions`;
+    const readSchedule = () => fetch(schoolUrl).then((response) => response.json());
+    assert.deepEqual(await readSchedule(), []);
+
+    for (const dayOfWeek of [5, 6, -1]) {
+      const invalidDay = await fetch(schoolUrl, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ daysOfWeek: [dayOfWeek], startTime: '08:00', endTime: '14:00' }),
+      });
+      assert.equal(invalidDay.status, 400);
+      assert.match((await invalidDay.json()).error, /School day must be a whole number from 0 to 4/i);
+    }
+
+    const savedResponse = await fetch(schoolUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ daysOfWeek: [0, 2, 4], startTime: '08:10', endTime: '14:25' }),
+    });
+    assert.equal(savedResponse.status, 200);
+    const saved = await savedResponse.json();
+    assert.deepEqual(saved.map((session) => session.dayOfWeek), [0, 2, 4]);
+    assert.ok(saved.every((session) => session.startTime === '08:10' && session.endTime === '14:25'));
+    assert.deepEqual(await readSchedule(), saved);
+
+    const invalidTime = await fetch(schoolUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ daysOfWeek: [1], startTime: '15:00', endTime: '14:00' }),
+    });
+    assert.equal(invalidTime.status, 400);
+    assert.match((await invalidTime.json()).error, /after its start time/i);
+    assert.deepEqual(await readSchedule(), saved, 'invalid updates leave the saved schedule unchanged');
+
+    const updatedResponse = await fetch(schoolUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ daysOfWeek: [1, 3], startTime: '09:00', endTime: '15:00' }),
+    });
+    assert.equal(updatedResponse.status, 200);
+    const updated = await updatedResponse.json();
+    assert.deepEqual(updated.map((session) => session.dayOfWeek), [1, 3]);
+    assert.ok(updated.every((session) => session.startTime === '09:00' && session.endTime === '15:00'));
+
+    const clearedResponse = await fetch(schoolUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ daysOfWeek: [] }),
+    });
+    assert.equal(clearedResponse.status, 200);
+    assert.deepEqual(await clearedResponse.json(), []);
+    assert.deepEqual(await readSchedule(), []);
   });
 });
 

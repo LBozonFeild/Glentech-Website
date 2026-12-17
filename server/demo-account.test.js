@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDatabase } from './database.js';
-import { DEMO_ACCOUNT_EMAIL, DEMO_ACCOUNT_PASSWORD, ensureDemoAccount } from './demo-account.js';
+import { DEMO_ACCOUNT_HANDLE, DEMO_ACCOUNT_PASSWORD, ensureDemoAccount } from './demo-account.js';
 import { verifyPassword } from './auth.js';
 
 function restoreEnvironment(name, previous) {
@@ -16,8 +16,8 @@ test('seeds an idempotent demo account with its own sample workspace when enable
 
   try {
     const created = await ensureDemoAccount(db);
-    assert.equal(created.email, DEMO_ACCOUNT_EMAIL);
-    const user = db.prepare('SELECT id, password_hash AS passwordHash FROM users WHERE email = ?').get(DEMO_ACCOUNT_EMAIL);
+    assert.equal(created.handle, DEMO_ACCOUNT_HANDLE);
+    const user = db.prepare('SELECT id, password_hash AS passwordHash FROM users WHERE handle = ?').get(DEMO_ACCOUNT_HANDLE);
     assert.equal(user.id, created.id);
     assert.equal(await verifyPassword(DEMO_ACCOUNT_PASSWORD, user.passwordHash), true);
 
@@ -33,7 +33,7 @@ test('seeds an idempotent demo account with its own sample workspace when enable
 
     const repeated = await ensureDemoAccount(db);
     assert.deepEqual(repeated, created);
-    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users WHERE email = ?').get(DEMO_ACCOUNT_EMAIL).count, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users WHERE handle = ?').get(DEMO_ACCOUNT_HANDLE).count, 1);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(user.id).count, 2);
   } finally {
     db.close();
@@ -56,7 +56,7 @@ test('seeds the demo account for Vercel production deployments by default', asyn
 
   try {
     const account = await ensureDemoAccount(db);
-    assert.equal(account.email, DEMO_ACCOUNT_EMAIL);
+    assert.equal(account.handle, DEMO_ACCOUNT_HANDLE);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(account.id).count, 2);
   } finally {
     db.close();

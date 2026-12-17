@@ -255,6 +255,18 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .coaching-row-copy strong { color: #564f43; font-size: 11px; font-weight: 650; }
 .coaching-row-copy span { color: #999285; font-size: 9px; line-height: 1.5; margin-top: 4px; }
 .coaching-empty { background: #fdfcfb; border: 1px dashed #efebe5; border-radius: 9px; color: #9c958a; font-size: 10px; line-height: 1.5; margin: 0; padding: 12px; }
+.school-panel { margin-bottom: 16px; }
+.school-description { color: #999285; font-size: 11px; line-height: 1.55; margin: -5px 0 14px; }
+.school-form-grid { align-items: end; display: grid; gap: 10px; grid-template-columns: minmax(0, 2fr) minmax(110px, .75fr) minmax(110px, .75fr) auto; }
+.school-day-fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
+.school-day-fieldset legend { color: #766e62; font-size: 10px; font-weight: 650; margin-bottom: 7px; padding: 0; }
+.school-day-options { display: grid; gap: 6px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.school-day-choice { align-items: center; background: #fffaf2; border: 1px solid #eeeae4; border-radius: 8px; color: #766e62; cursor: pointer; display: flex; font-size: 9px; gap: 5px; justify-content: center; min-height: 39px; padding: 4px 6px; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.school-day-choice input { accent-color: var(--accent); height: 14px; margin: 0; width: 14px; }
+.school-day-choice.selected { background: color-mix(in srgb, var(--accent) 8%, white); border-color: color-mix(in srgb, var(--accent) 38%, white); color: var(--accent-dark); font-weight: 650; }
+.school-list { margin-top: 13px; }
+.school-row .coaching-row-icon { color: var(--accent); }
+.school-warning { margin-top: 7px; }
 .work-list-panel { margin-bottom: 0; padding-bottom: 8px; }
 .work-list-heading { align-items: end; }
 .filter-field { min-width: 155px; }
@@ -416,6 +428,8 @@ table.sr-only { left: 0; position: fixed; top: 0; }
   .main-area { margin-left: 220px; padding-inline: 26px; }
   .task-form-grid { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
   .coaching-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .school-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .school-day-fieldset { grid-column: 1/-1; }
   .grade-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .add-task-button { min-height: 39px; }
   .subject-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -489,6 +503,10 @@ table.sr-only { left: 0; position: fixed; top: 0; }
   .task-form-grid .field:nth-child(1), .task-form-grid .field:nth-child(3), .add-task-button { grid-column: 1/-1; }
   .coaching-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .coaching-form-grid .field:first-child, .coaching-form-grid > .button { grid-column: 1/-1; }
+  .school-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .school-form-grid > .button { grid-column: 1/-1; }
+  .school-day-options { gap: 5px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .school-day-choice { gap: 4px; padding-inline: 4px; }
   .coaching-row { align-items: flex-start; gap: 8px; }
   .coaching-row .button { padding-inline: 8px; }
   .task-row { gap: 8px; }
@@ -532,7 +550,10 @@ table.sr-only { left: 0; position: fixed; top: 0; }
 }
 .access-high-contrast .panel, .access-high-contrast .topbar-badge, .access-high-contrast .subject-card { border-color: #444444; box-shadow: none; }
 .access-high-contrast .field input, .access-high-contrast .field select, .access-high-contrast .field textarea { border-color: #555555; color: #111111; }
-.access-high-contrast .muted-copy, .access-high-contrast .topbar-subtitle, .access-high-contrast .panel-description, .access-high-contrast .coaching-description, .access-high-contrast .form-hint, .access-high-contrast .task-meta, .access-high-contrast .task-due, .access-high-contrast .subject-row-copy small, .access-high-contrast .note-card > p, .access-high-contrast .question-card legend strong { color: #424242; }
+.access-high-contrast .muted-copy, .access-high-contrast .topbar-subtitle, .access-high-contrast .panel-description, .access-high-contrast .coaching-description, .access-high-contrast .school-description, .access-high-contrast .form-hint, .access-high-contrast .task-meta, .access-high-contrast .task-due, .access-high-contrast .subject-row-copy small, .access-high-contrast .note-card > p, .access-high-contrast .question-card legend strong { color: #424242; }
+.access-high-contrast .school-day-fieldset legend, .access-high-contrast .school-day-choice { color: #111111; }
+.access-high-contrast .school-day-choice { border-color: #222222; }
+.access-high-contrast .school-day-choice.selected { background: #e2ece2; border-color: #214d35; color: #111111; }
 .access-high-contrast .button-primary { background: #285e41; }
 .access-high-contrast .grade-add-form, .access-high-contrast .grade-target-form, .access-high-contrast .grade-subject-card, .access-high-contrast .grade-projection { border-color: #222222; }
 .access-high-contrast .grade-explainer, .access-high-contrast .grade-projection, .access-high-contrast .grade-projection p, .access-high-contrast .grade-current-value span, .access-high-contrast .grade-assessment-row span, .access-high-contrast .grade-subject-name span { color: #222222; }
@@ -1907,6 +1928,11 @@ html, body, .app-shell { background: #30463b; }
 .auth-field { display: grid; gap: 7px; }
 .auth-field > span { color: #585a4e; font-size: 11px; font-weight: 700; }
 .auth-field input { background: #fffefa; border: 1px solid #dedbce; border-radius: 5px; color: #2e342a; font-size: 13px; min-height: 47px; outline: none; padding: 0 13px; transition: border-color .16s ease, box-shadow .16s ease; width: 100%; }
+.auth-password-input { position: relative; }
+.auth-password-input input { padding-right: 72px; }
+.auth-password-toggle { background: transparent; border: 0; border-radius: 4px; color: #35614d; cursor: pointer; font-size: 11px; font-weight: 700; min-height: 34px; padding: 0 9px; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); }
+.auth-password-toggle:focus-visible { outline: 2px solid #35614d; outline-offset: 1px; }
+.auth-password-toggle:disabled { cursor: not-allowed; opacity: .55; }
 .auth-field input::placeholder { color: #a5a193; }
 .auth-field input:focus { border-color: #66866c; box-shadow: 0 0 0 3px rgba(88, 126, 93, .14); }
 .auth-field input:disabled { background: #f5f3ec; }

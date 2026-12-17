@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { hashPassword } from './auth.js';
 import { seedDemoData } from './database.js';
 
-export const DEMO_ACCOUNT_EMAIL = 'demo@studyspace.local';
+export const DEMO_ACCOUNT_HANDLE = 'studyspace_demo';
 export const DEMO_ACCOUNT_PASSWORD = 'StudySpaceDemo2026!';
 
 export async function ensureDemoAccount(db) {
@@ -14,17 +14,17 @@ export async function ensureDemoAccount(db) {
     return null;
   }
 
-  let demoUser = db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_ACCOUNT_EMAIL);
+  let demoUser = db.prepare('SELECT id FROM users WHERE handle = ?').get(DEMO_ACCOUNT_HANDLE);
   const passwordHash = demoUser ? null : await hashPassword(DEMO_ACCOUNT_PASSWORD);
 
   db.exec('BEGIN IMMEDIATE;');
   try {
-    demoUser = db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_ACCOUNT_EMAIL);
+    demoUser = db.prepare('SELECT id FROM users WHERE handle = ?').get(DEMO_ACCOUNT_HANDLE);
     if (!demoUser) {
       demoUser = { id: randomUUID() };
       const usablePasswordHash = passwordHash ?? await hashPassword(DEMO_ACCOUNT_PASSWORD);
-      db.prepare('INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)')
-        .run(demoUser.id, 'StudySpace Demo', DEMO_ACCOUNT_EMAIL, usablePasswordHash);
+      db.prepare('INSERT INTO users (id, handle, password_hash) VALUES (?, ?, ?)')
+        .run(demoUser.id, DEMO_ACCOUNT_HANDLE, usablePasswordHash);
     }
     seedDemoData(db, demoUser.id);
     db.exec('COMMIT;');
@@ -33,5 +33,5 @@ export async function ensureDemoAccount(db) {
     throw error;
   }
 
-  return { id: demoUser.id, email: DEMO_ACCOUNT_EMAIL };
+  return { id: demoUser.id, handle: DEMO_ACCOUNT_HANDLE };
 }

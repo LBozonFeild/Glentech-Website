@@ -85,6 +85,39 @@ test('migrates legacy subject ownership without breaking existing task reference
   }
 });
 
+test('migrates email-based users to unique handles while preserving password hashes and linked records', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'study-space-user-migration-'));
+  const filename = path.join(directory, 'legacy.sqlite');
+  try {
+    const legacy = new DatabaseSync(filename);
+    legacy.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);
+      CREATE TABLE subjects (id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '#35614d', exam_date TEXT, weekly_goal_minutes INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id, name));
+      INSERT INTO users (id, name, email, password_hash) VALUES ('u1', 'A Student', 'a.student@example.test', 'existing-hash');
+      INSERT INTO users (id, name, email, password_hash) VALUES ('u2', 'Another Student', 'a.student@elsewhere.test', 'second-hash');
+      INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('session-hash', 'u1', '2099-01-01T00:00:00.000Z');
+      INSERT INTO subjects (id, user_id, name) VALUES ('subject-kept', 'u1', 'Mathematics');
+    `);
+    legacy.close();
+
+    const migrated = createDatabase(filename);
+    const users = migrated.prepare('SELECT id, handle, password_hash AS passwordHash FROM users ORDER BY id').all()
+      .map((user) => ({ ...user }));
+    assert.deepEqual(users, [
+      { id: 'u1', handle: 'a.student', passwordHash: 'existing-hash' },
+      { id: 'u2', handle: 'a.student_2', passwordHash: 'second-hash' },
+    ]);
+    assert.equal(migrated.prepare('SELECT user_id AS userId FROM sessions WHERE token_hash = ?').get('session-hash').userId, 'u1');
+    assert.equal(migrated.prepare('SELECT user_id AS userId FROM subjects WHERE id = ?').get('subject-kept').userId, 'u1');
+    assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(), []);
+    migrated.close();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('grade examples migrate once for a legacy workspace without assigning its records to a student', () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'study-space-grade-migration-'));
   const filename = path.join(directory, 'test.sqlite');

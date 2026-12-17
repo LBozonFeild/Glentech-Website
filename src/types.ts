@@ -1,7 +1,6 @@
 export interface AuthUser {
   id: string;
-  name: string;
-  email: string;
+  handle: string;
 }
 
 export interface Subject {
@@ -29,6 +28,17 @@ export interface CoachingSession {
 
 export interface CoachingConflict extends CoachingSession {}
 
+export interface SchoolSession {
+  id: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+}
+
+export interface SchoolConflict extends SchoolSession {
+  title: string;
+}
+
 export interface Task {
   id: string;
   subjectId: string;
@@ -40,6 +50,7 @@ export interface Task {
   plannedDate: string | null;
   plannedStartTime: string | null;
   coachingConflicts: CoachingConflict[];
+  schoolConflicts?: SchoolConflict[];
   priority: TaskPriority;
   estimatedMinutes: number;
   status: TaskStatus;

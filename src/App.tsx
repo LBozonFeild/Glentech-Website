@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
-import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
+import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
 type AuthMode = 'login' | 'register';
@@ -15,6 +15,14 @@ const appearanceThemes: Array<{ id: AppearanceTheme; label: string; accent: stri
   { id: 'paper', label: 'Paper & Ink', accent: '#35614d' },
   { id: 'bluegraph', label: 'Blue Graph', accent: '#315e7b' },
   { id: 'rosewood', label: 'Rosewood', accent: '#8f4f3a' },
+];
+
+const schoolWeekdays = [
+  { dayOfWeek: 0, label: 'Sunday' },
+  { dayOfWeek: 1, label: 'Monday' },
+  { dayOfWeek: 2, label: 'Tuesday' },
+  { dayOfWeek: 3, label: 'Wednesday' },
+  { dayOfWeek: 4, label: 'Thursday' },
 ];
 
 const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'clock' }> = [
@@ -191,17 +199,17 @@ function AuthExperience({
 }: {
   error: string;
   submitting: boolean;
-  onAuthenticate: (input: { mode: AuthMode; name: string; email: string; password: string; rememberMe: boolean }) => void;
+  onAuthenticate: (input: { mode: AuthMode; handle: string; password: string; rememberMe: boolean }) => void;
 }) {
   const [mode, setMode] = useState<AuthMode>('login');
+  const [showPassword, setShowPassword] = useState(false);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     onAuthenticate({
       mode,
-      name: String(data.get('name') || '').trim(),
-      email: String(data.get('email') || '').trim(),
+      handle: String(data.get('handle') || '').trim(),
       password: String(data.get('password') || ''),
       rememberMe: data.get('rememberMe') === 'on',
     });
@@ -239,9 +247,11 @@ function AuthExperience({
           <p className="auth-intro">{mode === 'login' ? 'Sign in to pick up where you left off.' : 'Create your student account to keep your work together.'}</p>
           {error && <div className="auth-error" role="alert">{error}</div>}
           <form className="auth-form" onSubmit={submit}>
-            {mode === 'register' && <label className="auth-field"><span>Your name</span><input name="name" type="text" autoComplete="name" maxLength={60} placeholder="How should we address you?" required disabled={submitting} /></label>}
-            <label className="auth-field"><span>Email address</span><input name="email" type="email" autoComplete="email" maxLength={254} placeholder="you@example.com" required disabled={submitting} /></label>
-            <label className="auth-field"><span>Password</span><input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 10 : undefined} maxLength={128} placeholder={mode === 'register' ? 'At least 10 characters' : 'Enter your password'} required disabled={submitting} /></label>
+            <label className="auth-field"><span>Handle</span><input name="handle" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,23}" placeholder={mode === 'register' ? 'Choose a handle' : 'Enter your handle'} required disabled={submitting} /></label>
+            <label className="auth-field"><span>Password</span><div className="auth-password-input">
+              <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 10 : undefined} maxLength={128} placeholder={mode === 'register' ? 'At least 10 characters' : 'Enter your password'} required disabled={submitting} />
+              <button className="auth-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={submitting}>{showPassword ? 'Hide' : 'Show'}</button>
+            </div></label>
             <label className="auth-remember"><input name="rememberMe" type="checkbox" disabled={submitting} /><span>Remember me on this device</span></label>
             <button className="auth-submit" type="submit" disabled={submitting}>
               {submitting ? 'One moment…' : mode === 'login' ? 'Sign in' : 'Create account'}
@@ -270,6 +280,7 @@ function App() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [coachingSessions, setCoachingSessions] = useState<CoachingSession[]>([]);
+  const [schoolSessions, setSchoolSessions] = useState<SchoolSession[]>([]);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [grades, setGrades] = useState<GradeItem[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -298,6 +309,7 @@ function App() {
     setSubjects([]);
     setTasks([]);
     setCoachingSessions([]);
+    setSchoolSessions([]);
     setFocusSessions([]);
     setGrades([]);
     setNotes([]);
@@ -328,12 +340,13 @@ function App() {
   const loadData = useCallback(async (showLoading = true): Promise<boolean> => {
     if (showLoading) setLoading(true);
     try {
-      const [nextSubjects, nextTasks, nextCoachingSessions, nextFocusSessions, nextGrades, nextNotes, nextAttempts, nextProgress] = await Promise.all([
-        api.subjects(), api.tasks(), api.coachingSessions(), api.focusSessions(), api.grades(), api.notes(), api.quizAttempts(), api.progress(),
+      const [nextSubjects, nextTasks, nextCoachingSessions, nextSchoolSessions, nextFocusSessions, nextGrades, nextNotes, nextAttempts, nextProgress] = await Promise.all([
+        api.subjects(), api.tasks(), api.coachingSessions(), api.schoolSessions(), api.focusSessions(), api.grades(), api.notes(), api.quizAttempts(), api.progress(),
       ]);
       setSubjects(nextSubjects);
       setTasks(nextTasks);
       setCoachingSessions(nextCoachingSessions);
+      setSchoolSessions(nextSchoolSessions);
       setFocusSessions(nextFocusSessions);
       setGrades(nextGrades);
       setNotes(nextNotes);
@@ -360,13 +373,13 @@ function App() {
     }
   }, [handleUnauthorized]);
 
-  async function authenticate(input: { mode: AuthMode; name: string; email: string; password: string; rememberMe: boolean }) {
+  async function authenticate(input: { mode: AuthMode; handle: string; password: string; rememberMe: boolean }) {
     setAuthBusy(true);
     setAuthError('');
     try {
       const result = input.mode === 'register'
-        ? await api.register({ name: input.name, email: input.email, password: input.password, rememberMe: input.rememberMe })
-        : await api.login({ email: input.email, password: input.password, rememberMe: input.rememberMe });
+        ? await api.register({ handle: input.handle, password: input.password, rememberMe: input.rememberMe })
+        : await api.login({ handle: input.handle, password: input.password, rememberMe: input.rememberMe });
       clearStudentWorkspace();
       setScreen('today');
       setAuthUser(result.user);
@@ -529,14 +542,22 @@ function App() {
     estimatedMinutes: number;
   }) {
     const created = await runAction(() => api.createTask(input), 'Task added to your work list.');
-    if (created.coachingConflicts.length > 0) {
-      const overlaps = created.coachingConflicts.map((session) => `${session.title} at ${formatTime(session.startTime)}–${formatTime(session.endTime)}`).join(', ');
-      setNotice(`Task added, but it overlaps ${overlaps}. See the warning beside it.`);
-    }
+    const overlaps = [
+      ...created.coachingConflicts.map((session) => `${session.title} at ${formatTime(session.startTime)}–${formatTime(session.endTime)}`),
+      ...(created.schoolConflicts ?? []).map((session) => `school hours on ${weekdayLabel(session.dayOfWeek)} (${formatTime(session.startTime)}–${formatTime(session.endTime)})`),
+    ];
+    if (overlaps.length > 0) setNotice(`Task added, but it overlaps ${overlaps.join(', ')}. See the warning beside it.`);
   }
 
   async function createCoachingSession(input: Omit<CoachingSession, 'id' | 'subjectName'>) {
     await runAction(() => api.createCoachingSession(input), 'Weekly coaching time added.');
+  }
+
+  async function saveSchoolSchedule(input: { daysOfWeek: number[]; startTime?: string; endTime?: string }) {
+    await runAction(
+      () => api.saveSchoolSchedule(input),
+      input.daysOfWeek.length > 0 ? 'School schedule saved.' : 'School times cleared.',
+    );
   }
 
   async function deleteCoachingSession(session: CoachingSession) {
@@ -657,8 +678,8 @@ function App() {
           <p>If your focus wanders, pause. You can come back to one question.</p>
         </div>
         <div className="sidebar-profile">
-          <div className="avatar" aria-hidden="true">{authUser.name.slice(0, 1).toUpperCase()}</div>
-          <div><strong>{authUser.name}</strong><span>{authUser.email}</span></div>
+          <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
+          <div><strong>{authUser.handle}</strong></div>
           <span className="profile-dot" aria-label="Signed in" />
         </div>
       </aside>
@@ -715,7 +736,7 @@ function App() {
               />
             )}
             {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
-            {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
+            {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} schoolSessions={schoolSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onSaveSchoolSchedule={saveSchoolSchedule} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
             {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
             {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
@@ -854,18 +875,24 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
   );
 }
 
-function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilterSubject, onCreate, onCreateCoaching, onDeleteCoaching, onToggle }: {
-  subjects: Subject[]; tasks: Task[]; coachingSessions: CoachingSession[]; filterSubject: string; onFilterSubject: (value: string) => void;
+function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterSubject, onFilterSubject, onCreate, onCreateCoaching, onSaveSchoolSchedule, onDeleteCoaching, onToggle }: {
+  subjects: Subject[]; tasks: Task[]; coachingSessions: CoachingSession[]; schoolSessions: SchoolSession[]; filterSubject: string; onFilterSubject: (value: string) => void;
   onCreate: (input: { subjectId: string; title: string; type: TaskType; dueAt?: string | null; plannedDate?: string | null; plannedStartTime?: string | null; priority: TaskPriority; estimatedMinutes: number }) => Promise<void>;
   onCreateCoaching: (input: Omit<CoachingSession, 'id' | 'subjectName'>) => Promise<void>;
+  onSaveSchoolSchedule: (input: { daysOfWeek: number[]; startTime?: string; endTime?: string }) => Promise<void>;
   onDeleteCoaching: (session: CoachingSession) => Promise<void>;
   onToggle: (task: Task) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
   const [coachingSaving, setCoachingSaving] = useState(false);
+  const [schoolSaving, setSchoolSaving] = useState(false);
   const [deletingCoachingId, setDeletingCoachingId] = useState('');
   const [formError, setFormError] = useState('');
   const [coachingFormError, setCoachingFormError] = useState('');
+  const [schoolFormError, setSchoolFormError] = useState('');
+  const [schoolDays, setSchoolDays] = useState<number[]>(() => schoolSessions.map((session) => session.dayOfWeek));
+  const [schoolStartTime, setSchoolStartTime] = useState(() => schoolSessions[0]?.startTime ?? '');
+  const [schoolEndTime, setSchoolEndTime] = useState(() => schoolSessions[0]?.endTime ?? '');
   const visibleTasks = tasks.filter((task) => filterSubject === 'all' || task.subjectId === filterSubject);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -880,7 +907,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
     const plannedDate = String(data.get('plannedDate') || '');
     const plannedStartTime = String(data.get('plannedStartTime') || '');
     if (Boolean(plannedDate) !== Boolean(plannedStartTime)) {
-      setFormError('Choose both a study date and start time to check for coaching conflicts.');
+      setFormError('Choose both a study date and start time to check for school or coaching conflicts.');
       return;
     }
     const type = String(data.get('type') || 'homework') as TaskType;
@@ -919,6 +946,31 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
     }
   }
 
+  async function submitSchoolSchedule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const daysOfWeek = [...schoolDays].sort((left, right) => left - right);
+    if (daysOfWeek.length > 0 && (!schoolStartTime || !schoolEndTime)) {
+      setSchoolFormError('Choose both school start and end times.');
+      return;
+    }
+    if (daysOfWeek.length > 0 && schoolEndTime <= schoolStartTime) {
+      setSchoolFormError('School end time must be after its start time.');
+      return;
+    }
+    setSchoolSaving(true);
+    setSchoolFormError('');
+    try {
+      await onSaveSchoolSchedule({
+        daysOfWeek,
+        ...(daysOfWeek.length > 0 ? { startTime: schoolStartTime, endTime: schoolEndTime } : {}),
+      });
+    } catch (error) {
+      setSchoolFormError(error instanceof Error ? error.message : 'Could not save your school schedule.');
+    } finally {
+      setSchoolSaving(false);
+    }
+  }
+
   async function removeCoaching(session: CoachingSession) {
     setDeletingCoachingId(session.id);
     try {
@@ -947,7 +999,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
             <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" aria-describedby="planned-slot-help" /></label>
             <button className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
           </div>
-          <p className="form-hint" id="planned-slot-help">Add weekly sessions in Coaching times below. Set both a study date and start time to check for overlaps; overlapping plans are still saved.</p>
+          <p className="form-hint" id="planned-slot-help">Add your weekly hours in School times and recurring lessons in Coaching times. Set both a study date and start time to check for overlaps; overlapping plans are still saved.</p>
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
@@ -973,6 +1025,49 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
               <button className="button button-quiet button-small" type="button" onClick={() => void removeCoaching(session)} disabled={deletingCoachingId === session.id} aria-label={`Remove ${session.title} on ${weekdayLabel(session.dayOfWeek)}`}>
                 {deletingCoachingId === session.id ? 'Removing…' : 'Remove'}
               </button>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="panel school-panel">
+        <div className="section-heading"><div><p className="panel-kicker">SCHOOL WEEK</p><h2>School times</h2></div><span className="section-count">{schoolSessions.length}</span></div>
+        <p className="school-description">Choose the days you attend school and your usual hours. Only Sunday through Thursday can be selected.</p>
+        <form className="school-form" onSubmit={(event) => void submitSchoolSchedule(event)}>
+          <div className="school-form-grid">
+            <fieldset className="school-day-fieldset">
+              <legend>Days you attend</legend>
+              <div className="school-day-options">
+                {schoolWeekdays.map(({ dayOfWeek, label }) => {
+                  const checked = schoolDays.includes(dayOfWeek);
+                  return <label className={`school-day-choice${checked ? ' selected' : ''}`} key={dayOfWeek}>
+                    <input
+                      type="checkbox"
+                      name="schoolDays"
+                      value={dayOfWeek}
+                      aria-label={label}
+                      checked={checked}
+                      onChange={() => setSchoolDays((current) => checked
+                        ? current.filter((day) => day !== dayOfWeek)
+                        : [...current, dayOfWeek].sort((left, right) => left - right))}
+                    />
+                    <span>{label}</span>
+                  </label>;
+                })}
+              </div>
+            </fieldset>
+            <label className="field"><span>School starts</span><input type="time" value={schoolStartTime} onChange={(event) => setSchoolStartTime(event.target.value)} required={schoolDays.length > 0} /></label>
+            <label className="field"><span>School ends</span><input type="time" value={schoolEndTime} onChange={(event) => setSchoolEndTime(event.target.value)} required={schoolDays.length > 0} /></label>
+            <button className="button button-primary" type="submit" disabled={schoolSaving || (schoolDays.length === 0 && schoolSessions.length === 0)}>
+              <Icon name="plus" size={17} />{schoolSaving ? 'Saving…' : schoolDays.length === 0 && schoolSessions.length > 0 ? 'Clear school times' : 'Save school times'}
+            </button>
+          </div>
+        </form>
+        {schoolFormError && <p className="form-error" role="alert">{schoolFormError}</p>}
+        <div className="coaching-list school-list">
+          {schoolSessions.length === 0 ? <p className="coaching-empty">No school times saved yet. Choose the days you attend and add your usual school hours.</p> : schoolSessions.map((session) => (
+            <div className="coaching-row school-row" key={session.id}>
+              <span className="coaching-row-icon"><Icon name="calendar" size={17} /></span>
+              <div className="coaching-row-copy"><strong>{schoolWeekdays.find(({ dayOfWeek }) => dayOfWeek === session.dayOfWeek)?.label ?? weekdayLabel(session.dayOfWeek)}</strong><span>{formatTime(session.startTime)}–{formatTime(session.endTime)}</span></div>
             </div>
           ))}
         </div>
@@ -1058,6 +1153,7 @@ function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: ()
         <div className="task-title-line"><strong>{task.title}</strong><span className={`priority priority-${task.priority}`}>{task.priority}</span></div>
         <div className="task-meta"><span className="subject-dot" style={{ backgroundColor: task.subjectColor }} />{task.subjectName}<span className="meta-divider">·</span><span><Icon name="clock" size={13} />{task.estimatedMinutes} min</span>{task.plannedDate && task.plannedStartTime && <span className="task-meta-planned"><Icon name="calendar" size={13} />Planned {formatPlannedDate(task.plannedDate)} · {formatTime(task.plannedStartTime)}</span>}</div>
         {task.coachingConflicts.length > 0 && <p className="coaching-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.coachingConflicts.map((session) => `${session.title} (${weekdayLabel(session.dayOfWeek)}, ${formatTime(session.startTime)}–${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
+        {(task.schoolConflicts?.length ?? 0) > 0 && <p className="coaching-warning school-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.schoolConflicts?.map((session) => `school hours (${weekdayLabel(session.dayOfWeek)}, ${formatTime(session.startTime)}–${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
       </div>
       <div className={`task-due ${dueLabel(task.dueAt) === 'Overdue' ? 'due-overdue' : ''}`}><span>{dueLabel(task.dueAt)}</span>{task.dueAt && <small>{formatDate(task.dueAt, { weekday: 'short', month: 'short', day: 'numeric' })}</small>}</div>
     </article>

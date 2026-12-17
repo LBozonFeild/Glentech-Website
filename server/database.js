@@ -109,6 +109,73 @@ function tableColumns(db, table) {
   return new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
 }
 
+function legacyHandle(email, name, usedHandles) {
+  const localPart = String(email ?? '').split('@', 1)[0];
+  const source = localPart || String(name ?? '');
+  const normalized = source.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let base = normalized
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^[^a-z0-9]+/, '')
+    .replace(/[^a-z0-9]+$/, '')
+    .slice(0, 24);
+  if (base.length < 3) base = `${base || 'student'}01`.slice(0, 24);
+
+  let handle = base;
+  let suffix = 1;
+  while (usedHandles.has(handle.toLowerCase())) {
+    suffix += 1;
+    const suffixText = `_${suffix}`;
+    handle = `${base.slice(0, 24 - suffixText.length)}${suffixText}`;
+  }
+  usedHandles.add(handle.toLowerCase());
+  return handle;
+}
+
+function migrateUserHandles(db) {
+  const columns = tableColumns(db, 'users');
+  if (columns.has('handle')) return;
+
+  const nameColumn = columns.has('name') ? 'name' : "''";
+  const emailColumn = columns.has('email') ? 'email' : "''";
+  const createdAtColumn = columns.has('created_at') ? 'created_at' : 'CURRENT_TIMESTAMP';
+  const users = db.prepare(`
+    SELECT id, ${nameColumn} AS name, ${emailColumn} AS email,
+           password_hash AS passwordHash, ${createdAtColumn} AS createdAt
+      FROM users ORDER BY id
+  `).all();
+  const usedHandles = new Set();
+  const migratedUsers = users.map((user) => ({
+    ...user,
+    handle: legacyHandle(user.email, user.name, usedHandles),
+  }));
+
+  db.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    db.exec('BEGIN IMMEDIATE;');
+    db.exec(`
+      CREATE TABLE users_new (
+        id TEXT PRIMARY KEY,
+        handle TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    const insertUser = db.prepare(`
+      INSERT INTO users_new (id, handle, password_hash, created_at)
+      VALUES (?, ?, ?, ?)
+    `);
+    for (const user of migratedUsers) {
+      insertUser.run(user.id, user.handle, user.passwordHash, user.createdAt ?? new Date().toISOString());
+    }
+    db.exec('DROP TABLE users; ALTER TABLE users_new RENAME TO users; COMMIT;');
+  } catch (error) {
+    try { db.exec('ROLLBACK;'); } catch { /* No migration transaction remains to roll back. */ }
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 function migrateOwnershipColumns(db) {
   if (!tableColumns(db, 'subjects').has('user_id')) {
     db.exec('PRAGMA foreign_keys = OFF;');
@@ -181,8 +248,7 @@ export function createDatabase(filename = ':memory:') {
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      handle TEXT NOT NULL COLLATE NOCASE UNIQUE,
       password_hash TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -239,6 +305,16 @@ export function createDatabase(filename = ':memory:') {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CHECK (ended_at > started_at)
     );
+    CREATE TABLE IF NOT EXISTS school_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 0 AND 4),
+      start_minute INTEGER NOT NULL CHECK (start_minute BETWEEN 0 AND 1439),
+      end_minute INTEGER NOT NULL CHECK (end_minute BETWEEN 1 AND 1440),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, day_of_week),
+      CHECK (end_minute > start_minute)
+    );
     CREATE TABLE IF NOT EXISTS notes (
       id TEXT PRIMARY KEY,
       subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
@@ -273,6 +349,7 @@ export function createDatabase(filename = ':memory:') {
     CREATE INDEX IF NOT EXISTS sessions_user_expiry ON sessions(user_id, expires_at);
   `);
 
+  migrateUserHandles(db);
   migrateOwnershipColumns(db);
   migrateSubjectCatalog(db);
 
@@ -283,6 +360,7 @@ export function createDatabase(filename = ':memory:') {
   db.exec(`
     CREATE INDEX IF NOT EXISTS subjects_user_name ON subjects(user_id, name);
     CREATE INDEX IF NOT EXISTS coaching_user_day ON coaching_sessions(user_id, day_of_week, start_minute);
+    CREATE INDEX IF NOT EXISTS school_user_day ON school_sessions(user_id, day_of_week, start_minute);
     CREATE INDEX IF NOT EXISTS focus_user_started ON focus_sessions(user_id, started_at DESC);
   `);
 

@@ -60,16 +60,16 @@ describe('API error diagnostics', () => {
     const token = 'a'.repeat(43);
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
-        user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' },
+        user: { id: 'preview-student', handle: 'preview_student' },
         expiresAt: '2027-01-01T00:00:00.000Z',
         previewSessionToken: token,
       }), { status: 201, headers: { 'content-type': 'application/json' } }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' } }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: 'preview-student', handle: 'preview_student' } }), { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await api.register({ name: 'Preview Student', email: 'preview@example.test', password: 'A secure passphrase 2026', rememberMe: false });
+    await api.register({ handle: 'preview_student', password: 'A secure passphrase 2026', rememberMe: false });
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('x-studyspace-preview-session')).toBe('arena');
     expect(sessionStorage.getItem('studyspace-preview-session')).toBe(token);
     expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('authorization')).toBe(`Bearer ${token}`);
@@ -84,13 +84,13 @@ describe('API error diagnostics', () => {
     const rememberedToken = 'b'.repeat(43);
     fetchMock
       .mockResolvedValueOnce(new Response(JSON.stringify({
-        user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' },
+        user: { id: 'preview-student', handle: 'preview_student' },
         expiresAt: '2027-01-01T00:00:00.000Z',
         previewSessionToken: rememberedToken,
       }), { status: 200, headers: { 'content-type': 'application/json' } }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: 'preview-student', name: 'Preview Student', email: 'preview@example.test' } }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: { id: 'preview-student', handle: 'preview_student' } }), { status: 200, headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await api.login({ email: 'preview@example.test', password: 'A secure passphrase 2026', rememberMe: true });
+    await api.login({ handle: 'preview_student', password: 'A secure passphrase 2026', rememberMe: true });
     expect(localStorage.getItem('studyspace-preview-session')).toBe(rememberedToken);
     await api.logout();
     expect(localStorage.getItem('studyspace-preview-session')).toBeNull();

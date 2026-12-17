@@ -258,6 +258,24 @@ function coachingConflicts(db, task, userId) {
   }));
 }
 
+function schoolConflicts(db, task, userId) {
+  if (!task.plannedDate || task.plannedStartMinute === null || task.plannedStartMinute === undefined) return [];
+  const dayOfWeek = new Date(`${task.plannedDate}T00:00:00.000Z`).getUTCDay();
+  const taskEndMinute = task.plannedStartMinute + task.estimatedMinutes;
+  return db.prepare(`
+    SELECT id, day_of_week AS dayOfWeek, start_minute AS startMinute, end_minute AS endMinute
+      FROM school_sessions
+     WHERE user_id = ? AND day_of_week = ? AND start_minute < ? AND end_minute > ?
+     ORDER BY start_minute
+  `).all(userId, dayOfWeek, taskEndMinute, task.plannedStartMinute).map((session) => ({
+    id: session.id,
+    title: 'School hours',
+    dayOfWeek: session.dayOfWeek,
+    startTime: minuteToTime(session.startMinute),
+    endTime: minuteToTime(session.endMinute),
+  }));
+}
+
 function asTask(db, row, userId) {
   if (!row) return row;
   const task = {
@@ -265,7 +283,11 @@ function asTask(db, row, userId) {
     plannedStartTime: minuteToTime(row.plannedStartMinute),
   };
   delete task.plannedStartMinute;
-  return { ...task, coachingConflicts: coachingConflicts(db, row, userId) };
+  return {
+    ...task,
+    coachingConflicts: coachingConflicts(db, row, userId),
+    schoolConflicts: schoolConflicts(db, row, userId),
+  };
 }
 
 function listCoachingSessions(db, userId) {
@@ -280,6 +302,20 @@ function listCoachingSessions(db, userId) {
     subjectId: session.subjectId,
     subjectName: session.subjectName,
     title: session.title,
+    dayOfWeek: session.dayOfWeek,
+    startTime: minuteToTime(session.startMinute),
+    endTime: minuteToTime(session.endMinute),
+  }));
+}
+
+function listSchoolSessions(db, userId) {
+  return db.prepare(`
+    SELECT id, day_of_week AS dayOfWeek, start_minute AS startMinute, end_minute AS endMinute
+      FROM school_sessions
+     WHERE user_id = ?
+     ORDER BY day_of_week
+  `).all(userId).map((session) => ({
+    id: session.id,
     dayOfWeek: session.dayOfWeek,
     startTime: minuteToTime(session.startMinute),
     endTime: minuteToTime(session.endMinute),
@@ -422,13 +458,13 @@ function validateGradeWeight(db, subjectId, weight, userId, excludeId = null) {
   }
 }
 
-function normalizedEmail(value) {
-  if (typeof value !== 'string') throw new InputError('Enter a valid email address.');
-  const email = value.trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new InputError('Enter a valid email address.');
+function normalizedHandle(value) {
+  if (typeof value !== 'string') throw new InputError('Enter a valid handle.');
+  const handle = value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{2,23}$/.test(handle)) {
+    throw new InputError('Handle must be 3–24 characters and use letters, numbers, dots, underscores, or hyphens.');
   }
-  return email;
+  return handle;
 }
 
 function registrationPassword(value) {
@@ -454,7 +490,7 @@ function authenticatedUser(db, optional = false) {
     const tokenHash = hashSessionToken(token);
     const session = db.prepare(`
       SELECT s.user_id AS userId, s.expires_at AS expiresAt,
-             u.name, u.email
+             u.handle
         FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ?
     `).get(tokenHash);
@@ -464,7 +500,7 @@ function authenticatedUser(db, optional = false) {
       if (optional) return response.json({ user: null });
       return response.status(401).json({ error: 'Your session has expired. Sign in again.' });
     }
-    request.user = { id: session.userId, name: session.name, email: session.email };
+    request.user = { id: session.userId, handle: session.handle };
     request.sessionTokenHash = tokenHash;
     next();
   };
@@ -497,29 +533,28 @@ export function createApp(db) {
     let transactionOpen = false;
     try {
       const body = request.body ?? {};
-      const name = requiredText(body.name, 'Your name', 60);
-      const email = normalizedEmail(body.email);
+      const handle = normalizedHandle(body.handle);
       const password = registrationPassword(body.password);
       const rememberMe = body.rememberMe === true;
       if (body.rememberMe !== undefined && typeof body.rememberMe !== 'boolean') throw new InputError('Remember me must be true or false.');
-      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
-        return response.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+      if (db.prepare('SELECT id FROM users WHERE handle = ?').get(handle)) {
+        return response.status(409).json({ error: 'That handle is already taken. Sign in instead or choose another.' });
       }
       const passwordHash = await hashPassword(password);
       db.exec('BEGIN IMMEDIATE;');
       transactionOpen = true;
-      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
-        throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
+      if (db.prepare('SELECT id FROM users WHERE handle = ?').get(handle)) {
+        throw new HttpError(409, 'That handle is already taken. Sign in instead or choose another.');
       }
       const id = randomUUID();
-      db.prepare('INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)')
-        .run(id, name, email, passwordHash);
+      db.prepare('INSERT INTO users (id, handle, password_hash) VALUES (?, ?, ?)')
+        .run(id, handle, passwordHash);
       seedDemoData(db, id);
       const session = createSession(db, request, response, id, rememberMe);
       db.exec('COMMIT;');
       transactionOpen = false;
       response.status(201).json({
-        user: { id, name, email },
+        user: { id, handle },
         expiresAt: session.expiresAt,
         ...(session.previewSessionToken ? { previewSessionToken: session.previewSessionToken } : {}),
       });
@@ -531,7 +566,7 @@ export function createApp(db) {
         return response.status(409).json({ error: error.message });
       }
       if (error.code === 'ERR_SQLITE_ERROR' && /unique/i.test(error.message)) {
-        return response.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+        return response.status(409).json({ error: 'That handle is already taken. Sign in instead or choose another.' });
       }
       next(error);
     }
@@ -540,17 +575,17 @@ export function createApp(db) {
   app.post('/api/auth/login', async (request, response, next) => {
     try {
       const body = request.body ?? {};
-      const email = normalizedEmail(body.email);
+      const handle = normalizedHandle(body.handle);
       const password = loginPassword(body.password);
       const rememberMe = body.rememberMe === true;
       if (body.rememberMe !== undefined && typeof body.rememberMe !== 'boolean') throw new InputError('Remember me must be true or false.');
-      const user = db.prepare('SELECT id, name, email, password_hash AS passwordHash FROM users WHERE email = ?').get(email);
+      const user = db.prepare('SELECT id, handle, password_hash AS passwordHash FROM users WHERE handle = ?').get(handle);
       const passwordMatches = await verifyPassword(password, user?.passwordHash);
-      if (!user || !passwordMatches) return response.status(401).json({ error: 'Email or password is incorrect.' });
+      if (!user || !passwordMatches) return response.status(401).json({ error: 'Handle or password is incorrect.' });
       db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date().toISOString());
       const session = createSession(db, request, response, user.id, rememberMe);
       response.json({
-        user: { id: user.id, name: user.name, email: user.email },
+        user: { id: user.id, handle: user.handle },
         expiresAt: session.expiresAt,
         ...(session.previewSessionToken ? { previewSessionToken: session.previewSessionToken } : {}),
       });
@@ -696,6 +731,64 @@ export function createApp(db) {
     const result = db.prepare('DELETE FROM coaching_sessions WHERE id = ? AND user_id = ?').run(request.params.id, request.user.id);
     if (result.changes === 0) return response.status(404).json({ error: 'Coaching session not found.' });
     response.status(204).end();
+  });
+
+  app.get('/api/school-sessions', (request, response) => {
+    response.json(listSchoolSessions(db, request.user.id));
+  });
+
+  app.put('/api/school-sessions', (request, response, next) => {
+    try {
+      const body = request.body ?? {};
+      if (!Array.isArray(body.daysOfWeek)) throw new InputError('Choose the school days you attend.');
+      if (body.daysOfWeek.length > 5) throw new InputError('School days can only be Sunday through Thursday.');
+      const daysOfWeek = body.daysOfWeek.map((value) => {
+        if (typeof value !== 'number' && typeof value !== 'string') {
+          throw new InputError('School days can only be Sunday through Thursday.');
+        }
+        const dayOfWeek = boundedInteger(value, 'School day', 0, 4);
+        if (dayOfWeek === undefined) throw new InputError('Choose valid school days from Sunday through Thursday.');
+        return dayOfWeek;
+      });
+      if (new Set(daysOfWeek).size !== daysOfWeek.length) throw new InputError('Choose each school day only once.');
+
+      let startMinute = null;
+      let endMinute = null;
+      if (daysOfWeek.length > 0) {
+        startMinute = timeToMinute(body.startTime, 'School start time');
+        endMinute = timeToMinute(body.endTime, 'School end time');
+        if (endMinute <= startMinute) throw new InputError('School end time must be after its start time.');
+      }
+
+      db.exec('BEGIN');
+      try {
+        if (daysOfWeek.length === 0) {
+          db.prepare('DELETE FROM school_sessions WHERE user_id = ?').run(request.user.id);
+        } else {
+          const placeholders = daysOfWeek.map(() => '?').join(', ');
+          db.prepare(`DELETE FROM school_sessions WHERE user_id = ? AND day_of_week NOT IN (${placeholders})`)
+            .run(request.user.id, ...daysOfWeek);
+          const upsert = db.prepare(`
+            INSERT INTO school_sessions (id, user_id, day_of_week, start_minute, end_minute)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (user_id, day_of_week) DO UPDATE SET
+              start_minute = excluded.start_minute,
+              end_minute = excluded.end_minute
+          `);
+          for (const dayOfWeek of daysOfWeek) {
+            upsert.run(randomUUID(), request.user.id, dayOfWeek, startMinute, endMinute);
+          }
+        }
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+
+      response.json(listSchoolSessions(db, request.user.id));
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/focus-sessions', (request, response) => {
