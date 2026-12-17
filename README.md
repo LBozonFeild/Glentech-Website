@@ -1,6 +1,6 @@
 # StudySpace
 
-A local, sample-data study planner built for the GlenTech AI Hackathon. StudySpace brings subjects, deadlines, coaching schedules, notes, reviewed quizzes, weighted grade tracking, focus-time logging, progress charts, and an explainable study helper into one place. It targets the guide through Level 3, including all selected stretch ideas.
+A student-focused study planner built for the GlenTech AI Hackathon. StudySpace brings subjects, deadlines, weekly commitments, notes, reviewed quizzes, weighted grade tracking, focus-time logging, progress charts, and an explainable study helper into one place. The student account and its workspace are private to that account; there are no teacher or parent views.
 
 ## Run locally
 
@@ -11,14 +11,35 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3001`. The API runs on port `3002` and is reached through the `/api` development proxy. The app is intended to stay local; it is not configured for public deployment.
+Open `http://localhost:3001`. The API runs on port `3002` and is reached through the `/api` development proxy. StudySpace is intended to run locally; the project is not configured as a public production service.
 
 ```sh
 npm test
 npm run build
 ```
 
-`npm test` runs nine React/jsdom user-journey tests plus the backend and SQLite tests. The UI tests exercise accessible controls, subject/task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+`npm test` runs the React/jsdom user-journey tests, API error-diagnostic tests, and backend, subject-catalog, and SQLite tests. The UI tests exercise account registration, logout, expired-session handling, the focused Today dashboard, accessible controls, appearance preferences, CAIE O Level subject selection, task/coaching forms, recommendations, grades, notes/quizzes, focus timing, and Hard Mode timeout behavior.
+
+## Student accounts and data safety
+
+StudySpace has real, server-backed student registration and sign-in. The API requires a valid session for all study data; only health and account-session endpoints are public. The desktop sign-in panel sits on the right at about 38% of the viewport, and the account form fills the mobile screen.
+
+For local, Arena preview, and Vercel demos, sign in with handle **studyspace_demo** / **StudySpaceDemo2026!**. The writable shared demo account is initialized with its own sample workspace. It is enabled by default in development and on Vercel; elsewhere, it is disabled when `NODE_ENV=production` unless `ENABLE_DEMO_ACCOUNT=true`. Set `ENABLE_DEMO_ACCOUNT=false` to disable it. Do not use the shared demo account for private information.
+
+- **Passwords are not stored in plain text.** This Node built-in implementation uses `crypto.scrypt` with a unique 16-byte salt, 64-byte derived key, and `N=2^17`, `r=8`, `p=1` (about 128 MiB of memory), matching OWASP's scrypt fallback profile. OWASP prefers Argon2id where available; review the choice before wider deployment. Registration requires at least 10 characters. See the [OWASP Password Storage Cheat Sheet](https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Password_Storage_Cheat_Sheet.md).
+- **Sessions are server-backed.** The browser receives a cryptographically random 256-bit session token; only a SHA-256 hash is stored in SQLite. Cookies use HttpOnly and SameSite=Lax locally. Arena's embedded `.e2b.app` preview adds SameSite=None, Secure, and Partitioned; if the browser still blocks embedded cookies, the preview also uses the opaque token as a Bearer credential stored in origin-scoped browser storage. That fallback is only issued for the preview and follows the same expiry and sign-out revocation rules. “Remember me” keeps a session for 30 days; otherwise it expires after 12 hours. See the [OWASP Session Management Cheat Sheet](https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Session_Management_Cheat_Sheet.md).
+- **Each account has a separate workspace.** Subjects belong to one student, and tasks, notes, quizzes, grades, coaching times, and focus sessions are only returned or changed through that student's records. New accounts receive their own starter workspace. One student's IDs and records cannot be used to read or modify another student's data.
+- **Subjects are limited to Cambridge O Level.** The picker uses the names and syllabus codes from Cambridge International's [official O Level subject index](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-upper-secondary/cambridge-o-level/subjects/), checked on 14 December 2026. The same catalog is enforced for subject creation and renaming by the API; free-text names and IGCSE/other qualification subjects are rejected. Existing non-catalog subjects are archived, not deleted, during database migration so their related study data is preserved.
+- **Legacy demo data is not reassigned.** When an older shared database is opened, existing rows are migrated as unowned and are not exposed through student APIs. The database cannot infer which new account should own old shared demo records.
+- **No surprise mass deletion.** Deleting a subject that still has tasks, notes, grades, quiz attempts, or coaching times is rejected with `409 Conflict`, so one `DELETE` cannot unexpectedly erase a student's work.
+- **Server-authoritative focus time.** Focus sessions are started with `POST /api/focus-sessions/start`, which records the start time on the server and returns an opaque token. Study time is calculated by the server when the student finishes.
+- **Request limits.** Mutating requests are rate-limited; login and registration have tighter limits. Each record type has a cap, and request bodies over 64 KB are rejected with `413`.
+
+The API binds to `127.0.0.1` by default. Do not expose it publicly without a production deployment review (including TLS, backups, account recovery, operational rate limiting, and privacy requirements). Accounts use a unique handle and password; no email address is collected. There is no password-recovery flow in this local project.
+
+## Vercel demo deployment
+
+`vercel.json` builds the Vite app as static files and routes `/api/*` through one Node.js function. For this demo-only Vercel mode, the API uses an in-memory SQLite database: it resets when a function instance is recycled, and separate instances may not share changes. Use the shared demo account for a quick preview; do not rely on registered accounts or study changes being saved. Vercel must use Node.js 22.5 or newer for the built-in `node:sqlite` module. Connect a persistent database before using this deployment for real student accounts.
 
 ## Browser visual check
 
@@ -28,19 +49,20 @@ With `npm run dev` running, use a second terminal to run:
 npm run visual:check
 ```
 
-The browser check visits all six student screens and the read-only teacher/parent view at desktop, tablet, and phone widths (1440, 1024, 768, 390, 360, and 320 pixels). It checks for horizontal overflow, accessible navigation and chart data, and browser errors. Desktop full-page and phone viewport screenshots are saved in `.arena/visual-check/` and are not tracked by Git. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
-
-The API uses Node's built-in SQLite module and stores the local demo database at `data/study-space.sqlite`. Node currently marks this built-in API experimental, so an experimental-feature warning in the server terminal is expected. The database is ignored by Git. Delete that file to reset the demo data; the next server start recreates fictional sample records.
+The browser check first verifies the sign-in and registration layouts at desktop, tablet, and phone widths (1440, 1024, 768, 390, 360, and 320 pixels): the desktop panel uses roughly 30–40% of the viewport on the right, while mobile authentication fills the screen. It then signs in and visits all six student screens at those widths, checking that navigation is accessible and layouts do not overflow. It also checks the shared bundled handwritten font, Paper & Ink's torn notebook surfaces and dotted rules, footer placement on the short Today view, page transitions and reduced-motion support, alternate themes, large text/high contrast, the accessible focus chart, and browser errors. Desktop and phone screenshots are saved in `.arena/visual-check/` and are not tracked by Git. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
 
 ## What works
 
-- Add subjects, tasks, and notes; complete or reopen tasks; and filter work by subject.
-- Add recurring weekly coaching times. Study plans that overlap them are saved with a warning, never blocked.
-- Record assessment scores, course-weight percentages, and optional dates. The tracker shows each subject's weighted current grade and estimates the average needed on the remaining course weight to reach a chosen target. This is a what-if calculation based on entered values—not a prediction. Assessment weights for a subject may total up to 100%.
-- Use team-checked Mathematics and Science quizzes. Adaptive practice uses a typed topic or the most recently missed quiz topic to select from the reviewed question bank. Hard Mode uses separate checked questions and a 60-second timer; completed answers can be saved after time expires.
+- Select CAIE O Level subjects from the official syllabus-coded catalog, then add tasks and notes; complete or reopen tasks; and filter work by subject.
+- Add recurring weekly commitments. Study plans that overlap them are saved with a warning, never blocked.
+- Record assessment scores, course-weight percentages, and optional dates. The tracker shows weighted current grades and estimates the average needed on remaining course weight to reach a chosen target. This is a what-if calculation based on entered values—not a prediction. Assessment weights for a subject may total up to 100%.
+- Use checked Mathematics (Syllabus D) and Biology quizzes. Adaptive practice uses a typed topic or the most recently missed quiz topic to select from the reviewed question bank. Hard Mode uses separate checked questions and a 60-second timer; completed answers can be saved after time expires.
 - Use Focus Mode to track an actual study session against an optional subject or task. Time is logged only when the student finishes and saves the session.
 - Review progress from saved tasks, quiz attempts, grades, and focus sessions, including an accessible seven-day focus chart.
-- Switch between the editable student screen and a read-only teacher/parent demo view. This is only a local demo-role switch, not an authenticated account or a privacy/security boundary.
-- Turn on large text or high contrast. Display preferences and an active timer are stored in the current browser; study records are saved in local SQLite.
+- Choose Paper & Ink (the default notebook theme, with ruled pages, binder holes, ragged paper edges, and subtle paper texture), Blue Graph, or Rosewood. All themes use the same locally bundled handwritten font. Adjust the accent color or enable large text and high contrast. Display preferences and each student's active timer are stored in the current browser; study records and sessions are stored in local SQLite.
 
-The Study Helper and practice-focus helper are explainable, rules-based features—not live language-model services. Study suggestions respond to current tasks, quiz results, available time, or a typed practice topic. Reviewed quizzes are fixed sample content, not AI-generated answers. AI-assisted suggestions can still be wrong, so check class materials. StudySpace uses fictional demo data only and does not provide accounts or collect real student profile information.
+The Study Helper and practice-focus helper are explainable, rules-based features—not live language-model services. Suggestions respond to current tasks, quiz results, available time, or a typed practice topic. Reviewed quizzes are fixed sample content, not generated answers. Rules can still mis-rank a task and sample questions may not match every course, so check class materials.
+
+## Local storage
+
+The API uses Node's built-in SQLite module and stores the database at `data/study-space.sqlite`. Node currently marks this built-in API experimental, so an experimental-feature warning in the server terminal is expected. The database is ignored by Git. Removing that file resets local accounts, sessions, and study data; the next server start creates an empty database, and the next account receives its own starter workspace.

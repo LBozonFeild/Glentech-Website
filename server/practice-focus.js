@@ -1,4 +1,4 @@
-const DISCLAIMER = 'AI can make mistakes. Use the checked questions to practise, then verify details with your class materials.';
+const DISCLAIMER = 'These are fixed, checked sample questions. Use your class materials to verify the details.';
 
 function latestAttempt(subjectId, attempts) {
   return attempts

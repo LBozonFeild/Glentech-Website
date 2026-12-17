@@ -4,10 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { api } from './api';
-import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, Progress, QuizAttempt, Subject, Task } from './types';
+import type { AuthUser, CoachingSession, FocusSession, GradeItem, GradeSummary, Note, Progress, QuizAttempt, SchoolSession, Subject, Task } from './types';
 
 vi.mock('./api', () => ({
   api: {
+    currentUser: vi.fn(),
+    register: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
     subjects: vi.fn(),
     createSubject: vi.fn(),
     tasks: vi.fn(),
@@ -16,7 +20,10 @@ vi.mock('./api', () => ({
     coachingSessions: vi.fn(),
     createCoachingSession: vi.fn(),
     deleteCoachingSession: vi.fn(),
+    schoolSessions: vi.fn(),
+    saveSchoolSchedule: vi.fn(),
     focusSessions: vi.fn(),
+    startFocusSession: vi.fn(),
     createFocusSession: vi.fn(),
     grades: vi.fn(),
     createGrade: vi.fn(),
@@ -33,25 +40,27 @@ vi.mock('./api', () => ({
   },
 }));
 
+const authUser: AuthUser = { id: 'student-1', handle: 'sample_student' };
+
 const subjects: Subject[] = [
-  { id: 'subject-math', name: 'Mathematics', color: '#6d63d9', examDate: null, weeklyGoalMinutes: 180, archived: 0 },
-  { id: 'subject-science', name: 'Science', color: '#2c9d81', examDate: null, weeklyGoalMinutes: 150, archived: 0 },
+  { id: 'subject-math', name: 'Mathematics (Syllabus D)', color: '#35614d', examDate: null, weeklyGoalMinutes: 180, archived: 0 },
+  { id: 'subject-biology', name: 'Biology', color: '#2c9d81', examDate: null, weeklyGoalMinutes: 150, archived: 0 },
 ];
 
 const coaching: CoachingSession = {
-  id: 'coaching-math-monday', subjectId: 'subject-math', subjectName: 'Mathematics',
+  id: 'coaching-math-monday', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)',
   title: 'Math coaching', dayOfWeek: 1, startTime: '16:00', endTime: '17:30',
 };
 
 const task: Task = {
-  id: 'task-math-equations', subjectId: 'subject-math', subjectName: 'Mathematics', subjectColor: '#6d63d9',
+  id: 'task-math-equations', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', subjectColor: '#35614d',
   title: 'Practise two-step equations', type: 'revision', dueAt: '2026-12-16T00:00:00.000Z',
   plannedDate: null, plannedStartTime: null, coachingConflicts: [], priority: 'high', estimatedMinutes: 25,
   status: 'todo', notes: '', createdAt: '2026-12-10T12:00:00.000Z',
 };
 
 const notes: Note[] = [
-  { id: 'note-math', subjectId: 'subject-math', subjectName: 'Mathematics', title: 'Equations', body: 'Undo operations in reverse order.', tags: 'algebra', favorite: 0, updatedAt: '2026-12-10T12:00:00.000Z' },
+  { id: 'note-math', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', title: 'Equations', body: 'Undo operations in reverse order.', tags: 'algebra', favorite: 0, updatedAt: '2026-12-10T12:00:00.000Z' },
 ];
 
 const attempts: QuizAttempt[] = [
@@ -59,9 +68,9 @@ const attempts: QuizAttempt[] = [
 ];
 
 const grades: GradeItem[] = [
-  { id: 'grade-equations', subjectId: 'subject-math', subjectName: 'Mathematics', title: 'Equation check', score: 84, weight: 20, assessmentDate: '2026-12-10', createdAt: '2026-12-10T12:00:00.000Z' },
-  { id: 'grade-fractions', subjectId: 'subject-math', subjectName: 'Mathematics', title: 'Fractions practice', score: 76, weight: 25, assessmentDate: '2026-12-12', createdAt: '2026-12-12T12:00:00.000Z' },
-  { id: 'grade-cells', subjectId: 'subject-science', subjectName: 'Science', title: 'Cell parts check', score: 88, weight: 30, assessmentDate: '2026-12-11', createdAt: '2026-12-11T12:00:00.000Z' },
+  { id: 'grade-equations', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', title: 'Equation check', score: 84, weight: 20, assessmentDate: '2026-12-10', createdAt: '2026-12-10T12:00:00.000Z' },
+  { id: 'grade-fractions', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', title: 'Fractions practice', score: 76, weight: 25, assessmentDate: '2026-12-12', createdAt: '2026-12-12T12:00:00.000Z' },
+  { id: 'grade-cells', subjectId: 'subject-biology', subjectName: 'Biology', title: 'Cell parts check', score: 88, weight: 30, assessmentDate: '2026-12-11', createdAt: '2026-12-11T12:00:00.000Z' },
 ];
 
 const progress: Progress = {
@@ -76,28 +85,34 @@ const progress: Progress = {
     ],
   },
   subjects: [
-    { id: 'subject-math', name: 'Mathematics', color: '#6d63d9', taskCount: 1, completedTasks: 0, quizScore: 3, quizQuestions: 5, taskProgress: 0, quizAccuracy: 60 },
-    { id: 'subject-science', name: 'Science', color: '#2c9d81', taskCount: 0, completedTasks: 0, quizScore: 0, quizQuestions: 0, taskProgress: 0, quizAccuracy: null },
+    { id: 'subject-math', name: 'Mathematics (Syllabus D)', color: '#35614d', taskCount: 1, completedTasks: 0, quizScore: 3, quizQuestions: 5, taskProgress: 0, quizAccuracy: 60 },
+    { id: 'subject-biology', name: 'Biology', color: '#2c9d81', taskCount: 0, completedTasks: 0, quizScore: 0, quizQuestions: 0, taskProgress: 0, quizAccuracy: null },
   ],
 };
 
 const focusSession: FocusSession = {
-  id: 'focus-sample', subjectId: 'subject-math', subjectName: 'Mathematics', taskId: 'task-math-equations',
+  id: 'focus-sample', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', taskId: 'task-math-equations',
   taskTitle: 'Practise two-step equations', minutesStudied: 25,
   startedAt: '2026-12-14T11:00:00.000Z', endedAt: '2026-12-14T11:25:00.000Z',
 };
 
 function summaries(targetGrade = 80): GradeSummary[] {
   return [
-    { subjectId: 'subject-math', subjectName: 'Mathematics', assessmentCount: 2, currentGrade: 79.6, gradedWeight: 45, remainingWeight: 55, targetGrade, requiredAverage: targetGrade === 80 ? 80.4 : 82.2 },
-    { subjectId: 'subject-science', subjectName: 'Science', assessmentCount: 1, currentGrade: 88, gradedWeight: 30, remainingWeight: 70, targetGrade, requiredAverage: targetGrade === 80 ? 76.6 : 79.4 },
+    { subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', assessmentCount: 2, currentGrade: 79.6, gradedWeight: 45, remainingWeight: 55, targetGrade, requiredAverage: targetGrade === 80 ? 80.4 : 82.2 },
+    { subjectId: 'subject-biology', subjectName: 'Biology', assessmentCount: 1, currentGrade: 88, gradedWeight: 30, remainingWeight: 70, targetGrade, requiredAverage: targetGrade === 80 ? 76.6 : 79.4 },
   ];
 }
 
 function setApiDefaults() {
+  vi.mocked(api.currentUser).mockResolvedValue({ user: authUser });
+  vi.mocked(api.register).mockResolvedValue({ user: authUser, expiresAt: '2026-12-15T00:00:00.000Z' });
+  vi.mocked(api.login).mockResolvedValue({ user: authUser, expiresAt: '2026-12-15T00:00:00.000Z' });
+  vi.mocked(api.logout).mockResolvedValue(undefined);
   vi.mocked(api.subjects).mockResolvedValue(subjects);
   vi.mocked(api.tasks).mockResolvedValue([task]);
   vi.mocked(api.coachingSessions).mockResolvedValue([coaching]);
+  vi.mocked(api.schoolSessions).mockResolvedValue([]);
+  vi.mocked(api.saveSchoolSchedule).mockResolvedValue([]);
   vi.mocked(api.focusSessions).mockResolvedValue([focusSession]);
   vi.mocked(api.grades).mockResolvedValue(grades);
   vi.mocked(api.gradeSummary).mockImplementation(async (targetGrade) => summaries(targetGrade));
@@ -109,6 +124,7 @@ function setApiDefaults() {
   vi.mocked(api.createCoachingSession).mockResolvedValue(coaching);
   vi.mocked(api.deleteCoachingSession).mockResolvedValue(undefined);
   vi.mocked(api.createFocusSession).mockResolvedValue(focusSession);
+  vi.mocked(api.startFocusSession).mockImplementation(async () => ({ token: 'focus-token', startedAt: new Date().toISOString() }));
   vi.mocked(api.createGrade).mockResolvedValue(grades[0]);
   vi.mocked(api.updateGrade).mockResolvedValue(grades[0]);
   vi.mocked(api.deleteGrade).mockResolvedValue(undefined);
@@ -116,11 +132,11 @@ function setApiDefaults() {
   vi.mocked(api.createQuizAttempt).mockResolvedValue(attempts[0]);
   vi.mocked(api.studyPlan).mockResolvedValue({
     kind: 'recommendation', task, suggestedMinutes: 25, rationale: ['This task fits your available time.'],
-    message: 'Try this next.', disclaimer: 'AI can make mistakes.',
+    message: 'Try this next.', disclaimer: 'This suggestion follows a few simple rules, not a prediction.',
   });
   vi.mocked(api.practiceFocus).mockImplementation(async ({ subjectId, topic }) => ({
     subjectId,
-    focusTopic: topic || (subjectId === 'subject-science' ? 'Cell parts' : 'Equivalent fractions'),
+    focusTopic: topic || (subjectId === 'subject-biology' ? 'Cell parts' : 'Equivalent fractions'),
     source: topic ? 'student-input' : 'recent-miss',
     rationale: topic ? 'Using the topic you entered.' : 'Using the latest missed quiz topic.',
     disclaimer: 'This rule-based helper uses checked sample questions.',
@@ -129,7 +145,8 @@ function setApiDefaults() {
 
 async function renderApp() {
   render(<App />);
-  await screen.findByRole('heading', { level: 1, name: /student/i });
+  await screen.findByRole('heading', { level: 1, name: 'Today at the desk' });
+  await waitFor(() => expect(document.querySelector('.loading-panel')).toBeNull());
 }
 
 afterEach(() => {
@@ -145,52 +162,145 @@ beforeEach(() => {
 });
 
 describe('StudySpace user journeys', () => {
-  it('switches to the read-only mentor view and persists accessible display settings', async () => {
+  it('keeps the margin note hidden until a home control is tapped repeatedly', async () => {
     const user = userEvent.setup();
     await renderApp();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Demo role' }), 'mentor');
-    expect(await screen.findByRole('heading', { name: 'Support the student’s next step.' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Add a task/i })).toBeNull();
-    expect(screen.getByText('READ-ONLY SAMPLE VIEW')).toBeTruthy();
+    expect(screen.queryByText('FOUND IN THE MARGIN')).toBeNull();
+    const brand = screen.getByRole('button', { name: 'StudySpace home' });
+    for (let tap = 0; tap < 5; tap += 1) await user.click(brand);
+
+    expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Dismiss margin note' }));
+    expect(screen.queryByText('Take a breath, get a drink, then come back to one question.')).toBeNull();
+
+    const today = screen.getByRole('button', { name: 'Today' });
+    for (let tap = 0; tap < 5; tap += 1) await user.click(today);
+    expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();
+  });
+
+  it('keeps Today focused without the three-card metrics row', async () => {
+    await renderApp();
+
+    expect(document.querySelector('.page-content .stats-grid')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Up next' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Need a place to start?' })).toBeTruthy();
+    expect(document.querySelectorAll('.today-focus-stack > .panel')).toHaveLength(2);
+  });
+
+  it('registers an account with a remembered session, then lets the student sign out', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.currentUser).mockResolvedValue({ user: null });
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Today at the desk' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Create an account' }));
+    expect(screen.getByRole('heading', { name: 'A fresh start.' })).toBeTruthy();
+    await user.type(screen.getByLabelText('Handle / username'), 'ari_student');
+    await user.type(screen.getByLabelText('Password'), 'A secure passphrase 2026');
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(passwordInput.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(passwordInput.type).toBe('text');
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(passwordInput.type).toBe('password');
+    await user.click(screen.getByRole('checkbox', { name: 'Remember me on this device' }));
+    vi.mocked(api.register).mockResolvedValue({
+      user: { id: 'ari-id', handle: 'ari_student' },
+      expiresAt: '2027-01-13T00:00:00.000Z',
+    });
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByRole('heading', { name: 'Today at the desk' })).toBeTruthy();
+    expect(api.register).toHaveBeenCalledWith({
+      handle: 'ari_student', password: 'A secure passphrase 2026', rememberMe: true,
+    });
+    expect(screen.getByText('ari_student')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
+  });
+
+  it('returns to sign-in and clears private workspace data after a session expires', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    expect(screen.getByText(task.title)).toBeTruthy();
+
+    vi.mocked(api.updateTask).mockRejectedValueOnce(Object.assign(new Error('Your session has expired. Sign in again.'), { status: 401 }));
+    await user.click(screen.getByRole('button', { name: `Mark ${task.title} complete` }));
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/session expired/i);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/POST \/api\//i);
+    expect(screen.queryByText(task.title)).toBeNull();
+    expect(screen.queryByText(authUser.handle)).toBeNull();
+  });
+
+  it('customizes and restores a saved color theme and accent', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const app = document.querySelector('.app-shell') as HTMLDivElement;
+
+    expect(app.getAttribute('data-theme')).toBe('paper');
+    expect(app.style.getPropertyValue('--user-accent')).toBe('#35614d');
+    await user.click(screen.getByText('Display'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'bluegraph');
+    fireEvent.change(screen.getByLabelText('Accent color'), { target: { value: '#bd482e' } });
+
+    expect(app.getAttribute('data-theme')).toBe('bluegraph');
+    expect(app.style.getPropertyValue('--user-accent')).toBe('#bd482e');
+    await waitFor(() => {
+      expect(window.localStorage.getItem('studyspace-theme')).toBe('bluegraph');
+      expect(window.localStorage.getItem('studyspace-accent')).toBe('#bd482e');
+    });
+
+    cleanup();
+    await renderApp();
+    expect(document.querySelector('.app-shell')?.getAttribute('data-theme')).toBe('bluegraph');
+    expect((document.querySelector('.app-shell') as HTMLDivElement).style.getPropertyValue('--user-accent')).toBe('#bd482e');
 
     await user.click(screen.getByText('Display'));
-    await user.click(screen.getByRole('checkbox', { name: 'Large text' }));
-    await user.click(screen.getByRole('checkbox', { name: 'High contrast' }));
-    expect(document.querySelector('.app-shell')?.classList.contains('access-large-text')).toBe(true);
-    expect(document.querySelector('.app-shell')?.classList.contains('access-high-contrast')).toBe(true);
-    expect(window.localStorage.getItem('studyspace-large-text')).toBe('true');
-    expect(window.localStorage.getItem('studyspace-high-contrast')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect((document.querySelector('.app-shell') as HTMLDivElement).style.getPropertyValue('--user-accent')).toBe('#315e7b');
+    await waitFor(() => expect(window.localStorage.getItem('studyspace-accent')).toBeNull());
   });
 
   it('uses the selected time and subject for a transparent Today study suggestion', async () => {
     const user = userEvent.setup();
     await renderApp();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Available time' }), '45');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Subject (optional)' }), 'subject-science');
-    await user.click(screen.getByRole('button', { name: 'Find my next step' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Subject (optional)' }), 'subject-biology');
+    await user.click(screen.getByRole('button', { name: 'Find a next step' }));
 
     expect(await screen.findByText('This task fits your available time.')).toBeTruthy();
-    expect(screen.getByText(/rule-based helper uses your real tasks and study results/i)).toBeTruthy();
-    expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-science' });
+    expect(screen.getByText(/simple rules, not a prediction/i)).toBeTruthy();
+    expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-biology' });
   });
 
-  it('creates a subject and reloads the subject card from saved data', async () => {
+  it('offers only official CAIE O Level choices and creates a selected subject', async () => {
     const user = userEvent.setup();
     await renderApp();
     await user.click(screen.getByRole('button', { name: 'Subjects' }));
+
+    const subjectPicker = screen.getByRole('combobox', { name: 'CAIE O Level subject' });
+    expect(screen.queryByRole('textbox', { name: 'Subject name' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'Physics · 5054' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Mathematics - Additional · 4037' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Physical Science/ })).toBeNull();
 
     const history: Subject = { id: 'subject-history', name: 'History', color: '#a16443', examDate: null, weeklyGoalMinutes: 0, archived: 0 };
     vi.mocked(api.createSubject).mockImplementation(async () => {
       vi.mocked(api.subjects).mockResolvedValue([...subjects, history]);
       return history;
     });
-    await user.type(screen.getByRole('textbox', { name: 'Subject name' }), 'History');
+    await user.selectOptions(subjectPicker, 'History');
     await user.click(screen.getByRole('button', { name: 'Add subject' }));
 
     expect(await screen.findByText('History added to your subjects.')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
-    expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#6d63d9' });
+    expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#35614d' });
   });
 
   it('shows weighted grades and saves a new assessment from the Grade Tracker', async () => {
@@ -210,7 +320,7 @@ describe('StudySpace user journeys', () => {
     expect(await screen.findByText(/82.2%/)).toBeTruthy();
 
     const created: GradeItem = {
-      id: 'grade-unit-test', subjectId: 'subject-math', subjectName: 'Mathematics', title: 'Unit test',
+      id: 'grade-unit-test', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', title: 'Unit test',
       score: 91, weight: 10, assessmentDate: null, createdAt: '2026-12-14T12:00:00.000Z',
     };
     vi.mocked(api.createGrade).mockImplementation(async () => {
@@ -235,7 +345,7 @@ describe('StudySpace user journeys', () => {
     await renderApp();
     await user.click(screen.getByRole('button', { name: 'Learn' }));
     const savedNote: Note = {
-      id: 'note-fractions', subjectId: 'subject-math', subjectName: 'Mathematics', title: 'Fraction steps',
+      id: 'note-fractions', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', title: 'Fraction steps',
       body: 'Find a common denominator before adding.', tags: '', favorite: 0, updatedAt: '2026-12-14T12:00:00.000Z',
     };
     vi.mocked(api.createNote).mockImplementation(async () => {
@@ -267,7 +377,7 @@ describe('StudySpace user journeys', () => {
     const user = userEvent.setup();
     await renderApp();
     await user.click(screen.getByRole('button', { name: 'Learn' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose a subject' }), 'subject-science');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose a subject' }), 'subject-biology');
     await user.click(screen.getByRole('checkbox', { name: /Hard mode/i }));
     await user.click(screen.getByRole('button', { name: 'Choose my questions' }));
     expect(await screen.findByText(/assembles amino acids into proteins/i)).toBeTruthy();
@@ -287,7 +397,7 @@ describe('StudySpace user journeys', () => {
     });
 
     expect(api.createQuizAttempt).toHaveBeenCalledWith({
-      subjectId: 'subject-science', topic: 'Cell parts', score: 1, totalQuestions: 1, missedTopics: '',
+      subjectId: 'subject-biology', topic: 'Cell parts', score: 1, totalQuestions: 1, missedTopics: '',
     });
     expect(screen.getByText('Timed practice saved.')).toBeTruthy();
   });
@@ -299,20 +409,26 @@ describe('StudySpace user journeys', () => {
     expect(api.createFocusSession).not.toHaveBeenCalled();
 
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: 'Start focus timer' }));
-    const savedTimer = JSON.parse(window.localStorage.getItem('studyspace-active-focus') || 'null') as { startedAt: string } | null;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start focus timer' }));
+    });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    const savedTimer = JSON.parse(window.localStorage.getItem('studyspace-active-focus-student-1') || 'null') as { startedAt: string; token: string } | null;
     expect(savedTimer?.startedAt).toBeTruthy();
+    expect(savedTimer?.token).toBe('focus-token');
     await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
     expect(document.querySelector('.focus-clock')?.textContent).toBe('01:01');
-    fireEvent.click(screen.getByRole('button', { name: 'Finish & save' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Finish & save' }));
+    });
     await act(async () => {
       for (let index = 0; index < 10; index += 1) await Promise.resolve();
     });
 
     expect(api.createFocusSession).toHaveBeenCalledTimes(1);
-    const input = vi.mocked(api.createFocusSession).mock.calls[0][0];
-    expect(Date.parse(input.endedAt) - Date.parse(input.startedAt)).toBe(61_000);
-    expect(window.localStorage.getItem('studyspace-active-focus')).toBeNull();
+    expect(vi.mocked(api.createFocusSession).mock.calls[0][0]).toEqual({ token: 'focus-token' });
+    expect(window.localStorage.getItem('studyspace-active-focus-student-1')).toBeNull();
     expect(screen.getByText('Focus time saved to your progress.')).toBeTruthy();
   });
 
@@ -322,7 +438,7 @@ describe('StudySpace user journeys', () => {
     await user.click(screen.getByRole('button', { name: /My work/ }));
 
     const newCoaching: CoachingSession = {
-      id: 'coaching-study', subjectId: 'subject-math', subjectName: 'Mathematics', title: 'Study coaching',
+      id: 'coaching-study', subjectId: 'subject-math', subjectName: 'Mathematics (Syllabus D)', title: 'Study coaching',
       dayOfWeek: 1, startTime: '18:00', endTime: '18:45',
     };
     vi.mocked(api.createCoachingSession).mockImplementation(async () => {
@@ -348,6 +464,65 @@ describe('StudySpace user journeys', () => {
     expect(await screen.findByText('Coaching time removed.')).toBeTruthy();
     expect(screen.queryByText('Study coaching')).toBeNull();
     expect(api.deleteCoachingSession).toHaveBeenCalledWith('coaching-study');
+  });
+
+  it('lets students choose school attendance days only from Sunday through Thursday', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: /My work/ }));
+
+    expect(screen.getByRole('heading', { name: 'School times' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Friday' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Saturday' })).toBeNull();
+
+    vi.mocked(api.saveSchoolSchedule).mockImplementation(async (input) => {
+      const saved: SchoolSession[] = input.daysOfWeek.map((dayOfWeek) => ({
+        id: `school-${dayOfWeek}`,
+        dayOfWeek,
+        startTime: input.startTime || '',
+        endTime: input.endTime || '',
+      }));
+      vi.mocked(api.schoolSessions).mockResolvedValue(saved);
+      return saved;
+    });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Thursday' }));
+    fireEvent.change(screen.getByLabelText('School ends'), { target: { value: '14:30' } });
+    await user.click(screen.getByRole('button', { name: 'Save school times' }));
+
+    expect(await screen.findByText('School schedule saved.')).toBeTruthy();
+    expect(api.saveSchoolSchedule).toHaveBeenNthCalledWith(1, {
+      daysOfWeek: [0, 4], startTime: '07:00', endTime: '14:30',
+    });
+    expect(document.querySelector('.school-list')?.textContent).toContain('Sunday');
+    expect(document.querySelector('.school-list')?.textContent).toContain('Thursday');
+
+    await user.click(screen.getByRole('checkbox', { name: 'Sunday' }));
+    await user.click(screen.getByRole('button', { name: 'Save school times' }));
+    expect(api.saveSchoolSchedule).toHaveBeenNthCalledWith(2, {
+      daysOfWeek: [4], startTime: '07:00', endTime: '14:30',
+    });
+    await waitFor(() => expect(document.querySelector('.school-list')?.textContent).not.toContain('Sunday'));
+    expect(document.querySelector('.school-list')?.textContent).toContain('Thursday');
+  });
+
+  it('shows a saved-plan warning when school hours overlap a study slot', async () => {
+    const conflictingTask: Task = {
+      ...task,
+      id: 'task-school-overlap',
+      title: 'Revise during school',
+      plannedDate: '2026-12-14',
+      plannedStartTime: '13:30',
+      schoolConflicts: [{ id: 'school-monday', title: 'School hours', dayOfWeek: 1, startTime: '07:00', endTime: '14:00' }],
+    };
+    vi.mocked(api.tasks).mockResolvedValue([conflictingTask]);
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: /My work/ }));
+
+    expect((await screen.findByRole('note')).textContent).toMatch(/Overlaps school hours \(Mon, ends 2:00 PM\)/);
+    expect(screen.getByRole('note').textContent).toMatch(/This plan is saved; consider another time/i);
   });
 
   it('saves a study plan that overlaps coaching and shows a warning instead of blocking it', async () => {

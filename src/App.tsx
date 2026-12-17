@@ -1,11 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
-import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
+import type { CoachingSession, FocusSession, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
-type DemoRole = 'student' | 'mentor';
-interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number }
+type AuthMode = 'login' | 'register';
+type AppearanceTheme = 'paper' | 'bluegraph' | 'rosewood';
+interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number; token: string }
+
+const caieOLevelSubjects = caieSubjectCatalog.subjects;
+
+const appearanceThemes: Array<{ id: AppearanceTheme; label: string; accent: string }> = [
+  { id: 'paper', label: 'Paper & Ink', accent: '#35614d' },
+  { id: 'bluegraph', label: 'Blue Graph', accent: '#315e7b' },
+  { id: 'rosewood', label: 'Rosewood', accent: '#8f4f3a' },
+];
+
+const schoolWeekdays = [
+  { dayOfWeek: 0, label: 'Sunday' },
+  { dayOfWeek: 1, label: 'Monday' },
+  { dayOfWeek: 2, label: 'Tuesday' },
+  { dayOfWeek: 3, label: 'Wednesday' },
+  { dayOfWeek: 4, label: 'Thursday' },
+];
 
 const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'clock' }> = [
 
@@ -18,22 +36,21 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
-  today: { title: 'Your study space', subtitle: 'A little structure can make a big difference.' },
+  today: { title: 'Today at the desk', subtitle: 'Pick one thing to work on; the rest can wait.' },
   subjects: { title: 'My subjects', subtitle: 'Keep each class and its work together.' },
-  work: { title: 'My work', subtitle: 'See what is coming up and choose one next step.' },
-  learn: { title: 'My learning', subtitle: 'Review your notes, then check what you remember.' },
-  focus: { title: 'Focus mode', subtitle: 'Work on one task, then log the time you actually studied.' },
-  progress: { title: 'My progress', subtitle: 'Small steps add up. Here is how your study is going.' },
+  work: { title: 'My work', subtitle: 'The deadlines and weekly sessions you want to keep in view.' },
+  learn: { title: 'Notes & practice', subtitle: 'Review a note, then see what you remember.' },
+  focus: { title: 'Focus mode', subtitle: 'Choose a task, start the clock, and log the time you actually spend.' },
+  progress: { title: 'My progress', subtitle: 'A record of the work you have put in.' },
 };
 
-function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'sparkle' | 'calendar' | 'clock' | 'arrow' | 'plus' | 'checkmark'; size?: number }) {
+function Icon({ name, size = 20 }: { name: 'home' | 'book' | 'check' | 'learn' | 'chart' | 'calendar' | 'clock' | 'arrow' | 'plus' | 'checkmark'; size?: number }) {
   const shapes: Record<string, ReactNode> = {
     home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
     book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z" /><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h6" /></>,
     check: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 12 2.5 2.5L16 9" /></>,
     learn: <><path d="M3 5.5c3-1.6 6-.8 9 1.1v13c-3-1.9-6-2.7-9-1.1z" /><path d="M21 5.5c-3-1.6-6-.8-9 1.1v13c3-1.9 6-2.7 9-1.1z" /><path d="M6 9h3M15 9h3" /></>,
     chart: <><path d="M4 19V5M4 19h17" /><rect x="7" y="12" width="3" height="5" rx="1" /><rect x="13" y="8" width="3" height="9" rx="1" /><rect x="19" y="4" width="2" height="13" rx="1" /></>,
-    sparkle: <><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z" /><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
@@ -102,25 +119,67 @@ function dueLabel(value: string | null) {
   return formatDate(value);
 }
 
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 function readDisplayPreference(key: string) {
   try { return typeof window !== 'undefined' && window.localStorage.getItem(key) === 'true'; }
   catch { return false; }
 }
 
-function readActiveFocusTimer(): ActiveFocusTimer | null {
+function readAppearanceTheme(): AppearanceTheme {
   try {
-    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-active-focus') : null;
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-theme') : null;
+    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'paper';
+  } catch { return 'paper'; }
+}
+
+function readCustomAccent() {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('studyspace-accent') : null;
+    return saved && /^#[0-9a-f]{6}$/i.test(saved) ? saved.toLowerCase() : '';
+  } catch { return ''; }
+}
+
+function darkenHexColor(hex: string) {
+  const channels = [1, 3, 5].map((offset) => Math.round(Number.parseInt(hex.slice(offset, offset + 2), 16) * 0.76));
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function relativeLuminance(hex: string) {
+  const channels = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string) {
+  const [lighter, darker] = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function readableAccent(hex: string) {
+  let readable = hex;
+  for (let step = 0; step < 16 && contrastRatio(readable, '#fffdf5') < 4.5; step += 1) {
+    readable = darkenHexColor(readable);
+  }
+  return readable;
+}
+
+function contrastingInk(hex: string) {
+  return contrastRatio(hex, '#fffdf5') >= contrastRatio(hex, '#000000') ? '#fffdf5' : '#000000';
+}
+
+function errorStatus(error: unknown) {
+  return error && typeof error === 'object' && 'status' in error
+    ? Number((error as { status?: unknown }).status) || 0
+    : 0;
+}
+
+function readActiveFocusTimer(userId: string): ActiveFocusTimer | null {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem(`studyspace-active-focus-${userId}`) : null;
     if (!saved) return null;
     const value = JSON.parse(saved) as Partial<ActiveFocusTimer>;
     if (typeof value.startedAt !== 'string' || !Number.isFinite(Date.parse(value.startedAt))) return null;
     if (![15, 25, 45].includes(Number(value.goalMinutes))) return null;
+    if (typeof value.token !== 'string' || !value.token) return null;
     if (value.subjectId !== null && typeof value.subjectId !== 'string') return null;
     if (value.taskId !== null && typeof value.taskId !== 'string') return null;
     return {
@@ -128,15 +187,104 @@ function readActiveFocusTimer(): ActiveFocusTimer | null {
       subjectId: value.subjectId ?? null,
       taskId: value.taskId ?? null,
       goalMinutes: Number(value.goalMinutes),
+      token: value.token,
     };
   } catch { return null; }
 }
 
+function AuthExperience({
+  error,
+  submitting,
+  onAuthenticate,
+}: {
+  error: string;
+  submitting: boolean;
+  onAuthenticate: (input: { mode: AuthMode; handle: string; password: string; rememberMe: boolean }) => void;
+}) {
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [showPassword, setShowPassword] = useState(false);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    onAuthenticate({
+      mode,
+      handle: String(data.get('handle') || '').trim(),
+      password: String(data.get('password') || ''),
+      rememberMe: data.get('rememberMe') === 'on',
+    });
+  }
+
+  return (
+    <main className="auth-shell" data-theme="paper">
+      <section className="auth-story" aria-labelledby="auth-story-heading">
+        <div className="auth-story-topline">
+          <span className="auth-brand-mark"><Icon name="learn" size={21} /></span>
+          <span className="auth-brand-name">study<span>space</span></span>
+        </div>
+        <div className="auth-story-copy">
+          <p className="auth-eyebrow">A LITTLE SPACE TO THINK</p>
+          <h1 id="auth-story-heading">Bring your learning back to one place.</h1>
+          <p>Keep the work in front of you, the notes you want to remember, and the progress you have made—all in your own study space.</p>
+        </div>
+        <div className="auth-story-note" aria-hidden="true">
+          <span className="auth-note-date">A NOTE TO SELF</span>
+          <span className="auth-note-rule" />
+          <strong>Start with one thing.<br />The rest can wait.</strong>
+          <span className="auth-note-doodle">✳</span>
+        </div>
+        <span className="auth-story-footer">A calm desk for the work ahead.</span>
+      </section>
+
+      <section className="auth-panel" aria-labelledby="auth-heading">
+        <div className="auth-mobile-brand">
+          <span className="auth-brand-mark"><Icon name="learn" size={20} /></span>
+          <span className="auth-brand-name">study<span>space</span></span>
+        </div>
+        <div className="auth-panel-content">
+          <p className="auth-eyebrow">{mode === 'login' ? 'YOUR DESK IS READY' : 'MAKE YOUR SPACE YOURS'}</p>
+          <h2 id="auth-heading">{mode === 'login' ? 'Welcome back.' : 'A fresh start.'}</h2>
+          <p className="auth-intro">{mode === 'login' ? 'Sign in to pick up where you left off.' : 'Create your student account to keep your work together.'}</p>
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          <form className="auth-form" onSubmit={submit}>
+            <label className="auth-field"><span>Handle / username</span><input name="handle" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,23}" placeholder={mode === 'register' ? 'Choose a handle' : 'Enter your handle'} required disabled={submitting} /></label>
+            <label className="auth-field"><span>Password</span><div className="auth-password-input">
+              <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 10 : undefined} maxLength={128} placeholder={mode === 'register' ? 'At least 10 characters' : 'Enter your password'} required disabled={submitting} />
+              <button className="auth-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={submitting}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {showPassword ? <><path d="M3 3l18 18" /><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.7 4.3 10 7-0.5 1-1.4 2.2-2.7 3.3M6.2 6.2C4 7.6 2.6 9.7 2 12c1.3 2.7 4.8 7 10 7 1.3 0 2.5-.3 3.6-.8" /></> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>}
+                </svg>
+              </button>
+            </div></label>
+            <label className="auth-remember"><input name="rememberMe" type="checkbox" disabled={submitting} /><span>Remember me on this device</span></label>
+            <button className="auth-submit" type="submit" disabled={submitting}>
+              {submitting ? 'One moment…' : mode === 'login' ? 'Sign in' : 'Create account'}
+              {!submitting && <Icon name="arrow" size={18} />}
+            </button>
+          </form>
+          <p className="auth-switch">
+            {mode === 'login' ? 'New to StudySpace?' : 'Already have an account?'}{' '}
+            <button type="button" disabled={submitting} onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+              {mode === 'login' ? 'Create an account' : 'Sign in'}
+            </button>
+          </p>
+          <p className="auth-privacy">Your account is private. Your password is stored as a secure hash, never as plain text.</p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [coachingSessions, setCoachingSessions] = useState<CoachingSession[]>([]);
+  const [schoolSessions, setSchoolSessions] = useState<SchoolSession[]>([]);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [grades, setGrades] = useState<GradeItem[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -151,21 +299,57 @@ function App() {
   const [planSubject, setPlanSubject] = useState('');
   const [filterSubject, setFilterSubject] = useState('all');
   const [learnSubject, setLearnSubject] = useState('');
-  const [demoRole, setDemoRole] = useState<DemoRole>('student');
   const [largeText, setLargeText] = useState(() => readDisplayPreference('studyspace-large-text'));
   const [highContrast, setHighContrast] = useState(() => readDisplayPreference('studyspace-high-contrast'));
-  const [activeFocus, setActiveFocus] = useState<ActiveFocusTimer | null>(readActiveFocusTimer);
+  const [appearanceTheme, setAppearanceTheme] = useState<AppearanceTheme>(readAppearanceTheme);
+  const [customAccent, setCustomAccent] = useState(readCustomAccent);
+  const [activeFocus, setActiveFocus] = useState<ActiveFocusTimer | null>(null);
   const [focusNow, setFocusNow] = useState(Date.now());
+  const [marginNoteOpen, setMarginNoteOpen] = useState(false);
+  const homeTapCount = useRef(0);
+  const homeTapTimeout = useRef<number | null>(null);
+
+  const clearStudentWorkspace = useCallback(() => {
+    setSubjects([]);
+    setTasks([]);
+    setCoachingSessions([]);
+    setSchoolSessions([]);
+    setFocusSessions([]);
+    setGrades([]);
+    setNotes([]);
+    setAttempts([]);
+    setProgress(null);
+    setActiveFocus(null);
+    setPlan(null);
+    setPlanLoading(false);
+    setPlanSubject('');
+    setLearnSubject('');
+    setFilterSubject('all');
+    setNotice('');
+    setError('');
+    setMarginNoteOpen(false);
+    setLoading(true);
+  }, []);
+
+  const handleUnauthorized = useCallback((requestError: unknown) => {
+    if (errorStatus(requestError) !== 401) return false;
+    clearStudentWorkspace();
+    setAuthUser(null);
+    setAuthChecked(true);
+    setAuthError('Your session expired. Sign in again to continue.');
+    return true;
+  }, [clearStudentWorkspace]);
 
   const loadData = useCallback(async (showLoading = true): Promise<boolean> => {
     if (showLoading) setLoading(true);
     try {
-      const [nextSubjects, nextTasks, nextCoachingSessions, nextFocusSessions, nextGrades, nextNotes, nextAttempts, nextProgress] = await Promise.all([
-        api.subjects(), api.tasks(), api.coachingSessions(), api.focusSessions(), api.grades(), api.notes(), api.quizAttempts(), api.progress(),
+      const [nextSubjects, nextTasks, nextCoachingSessions, nextSchoolSessions, nextFocusSessions, nextGrades, nextNotes, nextAttempts, nextProgress] = await Promise.all([
+        api.subjects(), api.tasks(), api.coachingSessions(), api.schoolSessions(), api.focusSessions(), api.grades(), api.notes(), api.quizAttempts(), api.progress(),
       ]);
       setSubjects(nextSubjects);
       setTasks(nextTasks);
       setCoachingSessions(nextCoachingSessions);
+      setSchoolSessions(nextSchoolSessions);
       setFocusSessions(nextFocusSessions);
       setGrades(nextGrades);
       setNotes(nextNotes);
@@ -174,16 +358,84 @@ function App() {
       setError('');
       return true;
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Could not load your study space.');
+      if (!handleUnauthorized(loadError)) {
+        setError(loadError instanceof Error ? loadError.message : 'Could not load your study space.');
+      }
       return false;
     } finally {
       if (showLoading) setLoading(false);
     }
+  }, [handleUnauthorized]);
+
+  const getGradeSummary = useCallback(async (targetGrade: number) => {
+    try {
+      return await api.gradeSummary(targetGrade);
+    } catch (summaryError) {
+      handleUnauthorized(summaryError);
+      throw summaryError;
+    }
+  }, [handleUnauthorized]);
+
+  async function authenticate(input: { mode: AuthMode; handle: string; password: string; rememberMe: boolean }) {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const result = input.mode === 'register'
+        ? await api.register({ handle: input.handle, password: input.password, rememberMe: input.rememberMe })
+        : await api.login({ handle: input.handle, password: input.password, rememberMe: input.rememberMe });
+      clearStudentWorkspace();
+      setScreen('today');
+      setAuthUser(result.user);
+      setAuthChecked(true);
+    } catch (authenticationError) {
+      setAuthError(authenticationError instanceof Error ? authenticationError.message : 'Could not sign in. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function logout() {
+    setAuthBusy(true);
+    try {
+      await api.logout();
+      if (authUser) {
+        try { window.localStorage.removeItem(`studyspace-active-focus-${authUser.id}`); } catch { /* Optional local focus state. */ }
+      }
+      setAuthUser(null);
+      setAuthChecked(true);
+      setAuthError('');
+      clearStudentWorkspace();
+    } catch (logoutError) {
+      setError(logoutError instanceof Error ? logoutError.message : 'Could not sign out. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let current = true;
+    api.currentUser().then(({ user }) => {
+      if (!current) return;
+      setAuthUser(user);
+      setAuthChecked(true);
+      setAuthError('');
+    }).catch((sessionError: unknown) => {
+      if (!current) return;
+      setAuthUser(null);
+      setAuthChecked(true);
+      if (errorStatus(sessionError) !== 401) {
+        setAuthError(sessionError instanceof Error ? sessionError.message : 'Could not connect to StudySpace. Try again.');
+      }
+    });
+    return () => { current = false; };
   }, []);
 
-  const getGradeSummary = useCallback((targetGrade: number) => api.gradeSummary(targetGrade), []);
-
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    if (authUser) void loadData();
+  }, [authUser?.id, loadData]);
+  useEffect(() => () => {
+    if (homeTapTimeout.current !== null) window.clearTimeout(homeTapTimeout.current);
+  }, []);
   useEffect(() => {
     try { window.localStorage.setItem('studyspace-large-text', String(largeText)); } catch { /* Preferences are optional. */ }
   }, [largeText]);
@@ -191,11 +443,26 @@ function App() {
     try { window.localStorage.setItem('studyspace-high-contrast', String(highContrast)); } catch { /* Preferences are optional. */ }
   }, [highContrast]);
   useEffect(() => {
+    try { window.localStorage.setItem('studyspace-theme', appearanceTheme); } catch { /* Theme preferences are optional. */ }
+  }, [appearanceTheme]);
+  useEffect(() => {
     try {
-      if (activeFocus) window.localStorage.setItem('studyspace-active-focus', JSON.stringify(activeFocus));
-      else window.localStorage.removeItem('studyspace-active-focus');
+      if (customAccent) window.localStorage.setItem('studyspace-accent', customAccent);
+      else window.localStorage.removeItem('studyspace-accent');
+    } catch { /* Theme preferences are optional. */ }
+  }, [customAccent]);
+  useEffect(() => {
+    if (authUser) setActiveFocus(readActiveFocusTimer(authUser.id));
+    else setActiveFocus(null);
+  }, [authUser?.id]);
+  useEffect(() => {
+    if (!authUser) return;
+    const storageKey = `studyspace-active-focus-${authUser.id}`;
+    try {
+      if (activeFocus) window.localStorage.setItem(storageKey, JSON.stringify(activeFocus));
+      else window.localStorage.removeItem(storageKey);
     } catch { /* Focus timing still works if storage is unavailable. */ }
-  }, [activeFocus]);
+  }, [activeFocus, authUser?.id]);
   useEffect(() => {
     setFocusNow(Date.now());
     if (!activeFocus) return undefined;
@@ -210,6 +477,22 @@ function App() {
     if (filterSubject !== 'all' && !subjects.some((subject) => subject.id === filterSubject)) setFilterSubject('all');
   }, [subjects, learnSubject, planSubject, filterSubject]);
 
+  function handleHomeClick() {
+    setScreen('today');
+    if (homeTapTimeout.current !== null) window.clearTimeout(homeTapTimeout.current);
+    homeTapCount.current += 1;
+    if (homeTapCount.current >= 5) {
+      homeTapCount.current = 0;
+      homeTapTimeout.current = null;
+      setMarginNoteOpen(true);
+      return;
+    }
+    homeTapTimeout.current = window.setTimeout(() => {
+      homeTapCount.current = 0;
+      homeTapTimeout.current = null;
+    }, 1_500);
+  }
+
   async function runAction<T>(action: () => Promise<T>, successMessage: string): Promise<T> {
     setNotice('');
     setError('');
@@ -220,7 +503,9 @@ function App() {
       setNotice(successMessage);
       return result;
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'That action did not work. Please try again.');
+      if (!handleUnauthorized(actionError)) {
+        setError(actionError instanceof Error ? actionError.message : 'That action did not work. Please try again.');
+      }
       throw actionError;
     }
   }
@@ -237,7 +522,9 @@ function App() {
       });
       setPlan(result);
     } catch (planError) {
-      setError(planError instanceof Error ? planError.message : 'Could not make a study suggestion.');
+      if (!handleUnauthorized(planError)) {
+        setError(planError instanceof Error ? planError.message : 'Could not make a study suggestion.');
+      }
     } finally {
       setPlanLoading(false);
     }
@@ -258,36 +545,46 @@ function App() {
     estimatedMinutes: number;
   }) {
     const created = await runAction(() => api.createTask(input), 'Task added to your work list.');
-    if (created.coachingConflicts.length > 0) {
-      const overlaps = created.coachingConflicts.map((session) => `${session.title} at ${formatTime(session.startTime)}–${formatTime(session.endTime)}`).join(', ');
-      setNotice(`Task added, but it overlaps ${overlaps}. See the warning beside it.`);
-    }
+    const overlaps = [
+      ...created.coachingConflicts.map((session) => `${session.title} at ${formatTime(session.startTime)}–${formatTime(session.endTime)}`),
+      ...(created.schoolConflicts ?? []).map((session) => `school hours on ${weekdayLabel(session.dayOfWeek)} (ends ${formatTime(session.endTime)})`),
+    ];
+    if (overlaps.length > 0) setNotice(`Task added, but it overlaps ${overlaps.join(', ')}. See the warning beside it.`);
   }
 
   async function createCoachingSession(input: Omit<CoachingSession, 'id' | 'subjectName'>) {
     await runAction(() => api.createCoachingSession(input), 'Weekly coaching time added.');
   }
 
+  async function saveSchoolSchedule(input: { daysOfWeek: number[]; startTime?: string; endTime?: string }) {
+    await runAction(
+      () => api.saveSchoolSchedule(input),
+      input.daysOfWeek.length > 0 ? 'School schedule saved.' : 'School times cleared.',
+    );
+  }
+
   async function deleteCoachingSession(session: CoachingSession) {
     await runAction(() => api.deleteCoachingSession(session.id), 'Coaching time removed.');
   }
 
-  function startFocusSession(input: { subjectId: string | null; taskId: string | null; goalMinutes: number }) {
+  async function startFocusSession(input: { subjectId: string | null; taskId: string | null; goalMinutes: number }) {
     if (activeFocus) return;
     setNotice('');
     setError('');
-    setActiveFocus({ ...input, startedAt: new Date().toISOString() });
+    try {
+      const session = await api.startFocusSession({ subjectId: input.subjectId, taskId: input.taskId });
+      setActiveFocus({ ...input, startedAt: session.startedAt, token: session.token });
+    } catch (startError) {
+      if (!handleUnauthorized(startError)) {
+        setError(startError instanceof Error ? startError.message : 'Could not start a focus session. Try again.');
+      }
+    }
   }
 
   async function finishFocusSession() {
     if (!activeFocus) return;
     try {
-      await runAction(() => api.createFocusSession({
-        subjectId: activeFocus.subjectId,
-        taskId: activeFocus.taskId,
-        startedAt: activeFocus.startedAt,
-        endedAt: new Date().toISOString(),
-      }), 'Focus time saved to your progress.');
+      await runAction(() => api.createFocusSession({ token: activeFocus.token }), 'Focus time saved to your progress.');
       setActiveFocus(null);
     } catch {
       // The shared app alert explains the failure; keep the timer active to avoid losing time.
@@ -326,29 +623,47 @@ function App() {
   }
 
   async function requestPracticeFocus(input: { subjectId: string; topic?: string }) {
-    return api.practiceFocus(input);
+    try {
+      return await api.practiceFocus(input);
+    } catch (practiceError) {
+      handleUnauthorized(practiceError);
+      throw practiceError;
+    }
   }
 
   const page = pageCopy[screen];
   const activeTasks = tasks.filter((task) => task.status !== 'done');
-  const completedToday = progress?.tasks.completed ?? 0;
+  const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
+  const appearanceStyle = {
+    '--user-accent': activeAccent,
+    '--user-accent-dark': readableAccent(activeAccent),
+    '--user-accent-on': contrastingInk(activeAccent),
+    '--user-accent-text': readableAccent(activeAccent),
+  } as CSSProperties;
+
+  if (!authChecked) return <main className="auth-checking" aria-live="polite"><span className="spinner" /><p>Checking your study space…</p></main>;
+  if (!authUser) return <AuthExperience error={authError} submitting={authBusy} onAuthenticate={authenticate} />;
 
   return (
-    <div className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''}`}>
+    <div
+      className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''}`}
+      data-theme={appearanceTheme}
+      style={appearanceStyle}
+    >
       <aside className="sidebar" aria-label="Main navigation">
-        <button className="brand" type="button" onClick={() => setScreen('today')} aria-label="StudySpace home">
+        <button className="brand" type="button" onClick={handleHomeClick} aria-label="StudySpace home">
           <span className="brand-mark"><Icon name="learn" size={22} /></span>
           <span className="brand-name">study<span>space</span></span>
         </button>
 
-        <div className="nav-label">{demoRole === 'student' ? 'STUDY MENU' : 'DEMO VIEW'}</div>
-        <nav className={`nav-list ${demoRole === 'mentor' ? 'mentor-nav-list' : ''}`}>
-          {demoRole === 'student' ? screens.map((item) => (
+        <div className="nav-label">STUDY MENU</div>
+        <nav className="nav-list">
+          {screens.map((item) => (
             <button
               className={`nav-item ${screen === item.id ? 'active' : ''}`}
               key={item.id}
               type="button"
-              onClick={() => setScreen(item.id)}
+              onClick={item.id === 'today' ? handleHomeClick : () => setScreen(item.id)}
               aria-label={item.label}
               aria-current={screen === item.id ? 'page' : undefined}
             >
@@ -356,41 +671,41 @@ function App() {
               <span>{item.label}</span>
               {item.id === 'work' && activeTasks.length > 0 && <span className="nav-count">{activeTasks.length}</span>}
             </button>
-          )) : <button className="nav-item active" type="button" aria-label="Student view" onClick={() => setDemoRole('student')}><Icon name="home" size={19} /><span>Student view</span></button>}
+          ))}
         </nav>
 
         <div className="sidebar-spacer" />
-        <div className="sidebar-tip">
-          <div className="tip-icon"><Icon name="sparkle" size={18} /></div>
-          <strong>Small steps count</strong>
-          <p>Pick one thing. Give it your attention. That is progress.</p>
-        </div>
         <div className="sidebar-profile">
-          <div className="avatar">S</div>
-          <div><strong>{demoRole === 'student' ? 'Sample student' : 'Teacher / parent'}</strong><span>Fictional demo view</span></div>
-          <span className="profile-dot" aria-label="Demo profile" />
+          <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
+          <div><strong>{authUser.handle}</strong></div>
+          <span className="profile-dot" aria-label="Signed in" />
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <div>
+          <div className="topbar-copy" key={screen}>
             <p className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
-            <h1>{demoRole === 'mentor' ? 'Teacher / parent view' : screen === 'today' ? `${greeting()}, student` : page.title}</h1>
-            <p className="topbar-subtitle">{demoRole === 'mentor' ? 'A read-only look at the sample student’s study progress.' : screen === 'today' ? 'Ready for one good study step?' : page.subtitle}</p>
+            <h1>{page.title}</h1>
+            <p className="topbar-subtitle">{page.subtitle}</p>
           </div>
           <div className="topbar-actions">
-            {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => { setDemoRole('student'); setScreen('focus'); }}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
-            <label className="field role-switch"><span className="sr-only">Demo role</span><select aria-label="Demo role" value={demoRole} onChange={(event) => setDemoRole(event.target.value as DemoRole)}><option value="student">Student view</option><option value="mentor">Teacher / parent view</option></select></label>
+            {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => setScreen('focus')}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
             <details className="display-settings">
               <summary className="button button-quiet button-small">Display</summary>
               <div className="display-settings-panel">
+                <label className="field appearance-theme-field"><span>Theme</span><select aria-label="Theme" value={appearanceTheme} onChange={(event) => setAppearanceTheme(event.target.value as AppearanceTheme)}>{appearanceThemes.map((theme) => <option value={theme.id} key={theme.id}>{theme.label}</option>)}</select></label>
+                <div className="field appearance-accent-field"><span>Accent color</span><div className="appearance-accent-row"><input className="appearance-color-input" type="color" aria-label="Accent color" value={activeAccent} onChange={(event) => setCustomAccent(event.target.value.toLowerCase())} /><code>{activeAccent.toUpperCase()}</code><button className="text-action appearance-reset" type="button" onClick={() => setCustomAccent('')} disabled={!customAccent}>Reset</button></div></div>
+                <hr className="appearance-divider" />
                 <label className="display-option"><input type="checkbox" checked={largeText} onChange={(event) => setLargeText(event.target.checked)} /><span>Large text</span></label>
                 <label className="display-option"><input type="checkbox" checked={highContrast} onChange={(event) => setHighContrast(event.target.checked)} /><span>High contrast</span></label>
-                <p>Saved in this browser only.</p>
+                <p>Appearance is saved in this browser.</p>
               </div>
             </details>
-            <div className="topbar-badge"><span className="status-dot" /> Sample workspace</div>
+            <div className="topbar-badge"><span className="status-dot" /> Private student space</div>
+            <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
+              {authBusy ? 'Signing out…' : 'Sign out'}
+            </button>
           </div>
         </header>
 
@@ -400,16 +715,11 @@ function App() {
         {loading ? (
           <section className="loading-panel" aria-live="polite"><span className="spinner" /><p>Getting your study space ready…</p></section>
         ) : (
-          <div className="page-content">
-            {demoRole === 'mentor' ? (
-              <MentorScreen progress={progress} tasks={tasks} attempts={attempts} subjects={subjects} focusSessions={focusSessions} />
-            ) : <>
+          <div className="page-content" key={screen}>
             {screen === 'today' && (
               <TodayScreen
                 subjects={subjects}
                 tasks={tasks}
-                progress={progress}
-                completedToday={completedToday}
                 availableMinutes={studyMinutes}
                 onAvailableMinutes={setStudyMinutes}
                 selectedSubject={planSubject}
@@ -424,68 +734,62 @@ function App() {
               />
             )}
             {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
-            {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
+            {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} schoolSessions={schoolSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onSaveSchoolSchedule={saveSchoolSchedule} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
             {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
             {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
-            </>}
           </div>
         )}
 
-        <footer className="page-footer"><span>Made for focused, kinder study sessions.</span><span>AI suggestions can be wrong — check your class materials.</span></footer>
+        <footer className="page-footer"><span>A notebook for the work in front of you.</span><span>Use class notes and your own judgment as the source of truth.</span></footer>
       </main>
+      {marginNoteOpen && <div className="margin-note-toast" role="status" aria-live="polite">
+        <span className="margin-note-label">FOUND IN THE MARGIN</span>
+        <p>Take a breath, get a drink, then come back to one question.</p>
+        <button type="button" aria-label="Dismiss margin note" onClick={() => setMarginNoteOpen(false)}>×</button>
+      </div>}
     </div>
   );
 }
 
 function TodayScreen({
-  subjects, tasks, progress, completedToday, availableMinutes, onAvailableMinutes, selectedSubject,
+  subjects, tasks, availableMinutes, onAvailableMinutes, selectedSubject,
   onSelectedSubject, plan, planLoading, onRequestPlan, onOpenLearn, onGoToWork, onGoToSubjects, onToggleTask,
 }: {
-  subjects: Subject[]; tasks: Task[]; progress: Progress | null; completedToday: number; availableMinutes: number;
+  subjects: Subject[]; tasks: Task[]; availableMinutes: number;
   onAvailableMinutes: (minutes: number) => void; selectedSubject: string; onSelectedSubject: (id: string) => void;
   plan: StudyPlan | null; planLoading: boolean; onRequestPlan: () => void;
   onOpenLearn: (subjectId: string) => void; onGoToWork: () => void; onGoToSubjects: () => void; onToggleTask: (task: Task) => void;
 }) {
-  const openTasks = tasks.filter((task) => task.status !== 'done');
-  const nextTasks = openTasks.slice(0, 3);
-  const completionRate = progress?.tasks.completionRate ?? 0;
+  const nextTasks = tasks.filter((task) => task.status !== 'done').slice(0, 2);
 
   return (
     <>
-      <section className="welcome-row">
-        <div>
-          <p className="eyebrow">YOUR NEXT STEP, MADE SIMPLE</p>
-          <h2>Make room for what matters.</h2>
-          <p className="muted-copy">Your subjects, deadlines, and study notes — together in one calm space.</p>
-        </div>
-        <div className="week-pill"><span className="week-pill-icon"><Icon name="calendar" size={17} /></span><span><small>OPEN WORK</small><strong>{openTasks.length} tasks to focus on</strong></span></div>
-      </section>
+      {subjects.length === 0 && (
+        <section className="quick-start-strip today-onboarding" aria-label="How to get started">
+          <span className="quick-start-number">START HERE</span>
+          <div className="quick-start-copy"><strong>Just getting set up?</strong><p>Add a subject and one piece of work. Notes and quizzes can come later.</p></div>
+          <button className="text-action" type="button" onClick={onGoToSubjects}>Add a subject <Icon name="arrow" size={15} /></button>
+        </section>
+      )}
 
-      <section className="quick-start-strip" aria-label="How to get started">
-        <span className="quick-start-number">3 STEPS</span>
-        <div className="quick-start-copy"><strong>New here? Start in under a minute.</strong><p>Choose a subject, add a due task, then review a note or try the checked quiz.</p></div>
-        <button className="text-action" type="button" onClick={onGoToSubjects}>Begin with subjects <Icon name="arrow" size={15} /></button>
-      </section>
+      <div className="today-focus-stack">
+        <section className="panel tasks-panel">
+          <div className="section-heading"><h2>Up next</h2><button type="button" className="text-action" onClick={onGoToWork}>View all work <Icon name="arrow" size={15} /></button></div>
+          {nextTasks.length === 0 ? <EmptyState title="You’re all caught up" copy="Add a task when there is something you want to remember." /> : <div className="task-list">{nextTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggleTask(task)} compact />)}</div>}
+        </section>
 
-      <section className="stats-grid" aria-label="Study overview">
-        <StatCard label="Open tasks" value={String(progress?.tasks.open ?? 0)} detail="Across your subjects" icon="check" tone="lavender" />
-        <StatCard label="Completed" value={String(completedToday)} detail={`${completionRate}% overall completion`} icon="chart" tone="mint" />
-        <StatCard label="Quiz accuracy" value={progress?.quizAccuracy === null || progress?.quizAccuracy === undefined ? '—' : `${progress.quizAccuracy}%`} detail="From saved practice" icon="learn" tone="peach" />
-      </section>
-
-      <div className="dashboard-grid">
-        <section className="panel ai-panel">
+        {subjects.length > 0 && <section className="panel study-helper-panel">
           <div className="panel-heading">
-            <div className="assistant-mark"><Icon name="sparkle" size={21} /></div>
-            <div><div className="panel-kicker">YOUR STUDY HELPER <span className="beta-tag">SMART SUGGESTION</span></div><h2>What should I study now?</h2></div>
+            <div className="assistant-mark"><Icon name="arrow" size={21} /></div>
+            <div><div className="panel-kicker">STUDY HELPER · RULE-BASED</div><h2>Need a place to start?</h2></div>
           </div>
-          <p className="panel-description">Tell me how much time you have. I’ll look at your open tasks and recent practice, then explain the suggestion.</p>
+          <p className="panel-description">Choose a time to get one task suggestion and a short reason.</p>
           <div className="planner-controls">
             <label className="field compact-field"><span>Available time</span><select value={availableMinutes} onChange={(event) => onAvailableMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option><option value={60}>1 hour</option></select></label>
             <label className="field compact-field"><span>Subject <em>(optional)</em></span><select value={selectedSubject} onChange={(event) => onSelectedSubject(event.target.value)}><option value="">Any subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
-            <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading || subjects.length === 0}>
-              {planLoading ? <><span className="button-spinner" /> Thinking…</> : <><Icon name="sparkle" size={17} /> Find my next step</>}
+            <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading}>
+              {planLoading ? <><span className="button-spinner" /> Checking your list…</> : <><Icon name="arrow" size={17} /> Find a next step</>}
             </button>
           </div>
           {plan && <div className={`recommendation ${plan.kind === 'empty' ? 'recommendation-empty' : ''}`} aria-live="polite">
@@ -494,30 +798,11 @@ function TodayScreen({
               <ul className="reason-list">{plan.rationale.map((reason) => <li key={reason}>{reason}</li>)}</ul>
               {plan.task && <button className="text-action" type="button" onClick={() => onOpenLearn(plan.task!.subjectId)}>Open learning space <Icon name="arrow" size={15} /></button>}
             </>}
-            <p className="ai-disclaimer">{plan.disclaimer} This rule-based helper uses your real tasks and study results.</p>
+            <p className="planner-disclaimer">{plan.disclaimer}</p>
           </div>}
-          {!plan && <div className="helper-prompt"><span className="helper-prompt-icon"><Icon name="clock" size={16} /></span><span>Your suggestion adapts to your schedule and study history.</span></div>}
-        </section>
+        </section>}
 
-        <section className="panel subjects-panel">
-          <div className="section-heading"><div><p className="panel-kicker">YOUR CLASSES</p><h2>Subjects</h2></div><span className="section-count">{subjects.length}</span></div>
-          {subjects.length === 0 ? <EmptyState title="Start with a subject" copy="Add a subject to organize your work and notes." /> : <div className="subject-list">
-            {subjects.slice(0, 4).map((subject) => {
-              const open = tasks.filter((task) => task.subjectId === subject.id && task.status !== 'done').length;
-              return <button className="subject-row" type="button" key={subject.id} onClick={() => onOpenLearn(subject.id)}>
-                <span className="subject-color" style={{ backgroundColor: subject.color }} />
-                <span className="subject-row-copy"><strong>{subject.name}</strong><small>{open ? `${open} open ${open === 1 ? 'task' : 'tasks'}` : 'Ready for a study note'}</small></span>
-                <Icon name="arrow" size={17} />
-              </button>;
-            })}
-          </div>}
-        </section>
       </div>
-
-      <section className="panel tasks-panel">
-        <div className="section-heading"><div><p className="panel-kicker">A GOOD PLACE TO BEGIN</p><h2>Up next</h2></div><button type="button" className="text-action" onClick={onGoToWork}>View all work <Icon name="arrow" size={15} /></button></div>
-        {nextTasks.length === 0 ? <EmptyState title="You’re all caught up" copy="Add a task when there is something you want to remember." /> : <div className="task-list">{nextTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggleTask(task)} compact />)}</div>}
-      </section>
     </>
   );
 }
@@ -529,14 +814,17 @@ function StatCard({ label, value, detail, icon, tone }: { label: string; value: 
 function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string }) => Promise<void>; onOpenWork: (id: string) => void }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const availableSubjects = caieOLevelSubjects.filter((option) => (
+    !subjects.some((subject) => subject.name.toLocaleLowerCase() === option.name.toLocaleLowerCase())
+  ));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     const name = String(data.get('name') || '').trim();
-    const color = String(data.get('color') || '#6d63d9');
-    if (!name) { setFormError('Add a subject name first.'); return; }
+    const color = String(data.get('color') || '#35614d');
+    if (!name) { setFormError('Choose a CAIE O Level subject first.'); return; }
     setSaving(true);
     setFormError('');
     try {
@@ -551,14 +839,19 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
 
   return (
     <>
-      <section className="page-intro"><div><p className="eyebrow">BUILD YOUR STUDY SPACE</p><h2>One home for every class.</h2><p className="muted-copy">Add the subjects you’re studying. Your work and notes can connect back to them.</p></div><div className="intro-art"><Icon name="book" size={35} /></div></section>
+      <section className="page-intro"><div><p className="eyebrow">SUBJECT INDEX</p><h2>One page for each class.</h2><p className="muted-copy">Add the classes you’re taking. Keep their work and notes close at hand.</p></div><div className="intro-art"><Icon name="book" size={35} /></div></section>
       <section className="panel form-panel">
         <div className="section-heading"><div><p className="panel-kicker">QUICK SETUP</p><h2>Add a subject</h2></div></div>
         <form className="inline-form subject-form" onSubmit={(event) => void submit(event)}>
-          <label className="field"><span>Subject name</span><input name="name" placeholder="e.g. Mathematics" maxLength={60} required /></label>
-          <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#6d63d9" aria-label="Subject color" /></label>
-          <button className="button button-primary" type="submit" disabled={saving}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
+          <label className="field"><span>CAIE O Level subject</span><select name="name" aria-label="CAIE O Level subject" defaultValue="" required disabled={saving || availableSubjects.length === 0}>
+            <option value="" disabled>Choose a subject</option>
+            {availableSubjects.map((subject) => <option value={subject.name} key={subject.code}>{subject.name} · {subject.code}</option>)}
+          </select></label>
+          <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#35614d" aria-label="Subject color" /></label>
+          <button className="button button-primary" type="submit" disabled={saving || availableSubjects.length === 0}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
+        <p className="form-hint">Choose only a Cambridge O Level subject; the syllabus code is shown for clarity. IGCSE and other qualifications are not included.</p>
+        {availableSubjects.length === 0 && <p className="form-hint">Every subject in the CAIE O Level list is already in your workspace.</p>}
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
       <section className="subject-grid" aria-label="Your subjects">
@@ -580,18 +873,24 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
   );
 }
 
-function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilterSubject, onCreate, onCreateCoaching, onDeleteCoaching, onToggle }: {
-  subjects: Subject[]; tasks: Task[]; coachingSessions: CoachingSession[]; filterSubject: string; onFilterSubject: (value: string) => void;
+function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterSubject, onFilterSubject, onCreate, onCreateCoaching, onSaveSchoolSchedule, onDeleteCoaching, onToggle }: {
+  subjects: Subject[]; tasks: Task[]; coachingSessions: CoachingSession[]; schoolSessions: SchoolSession[]; filterSubject: string; onFilterSubject: (value: string) => void;
   onCreate: (input: { subjectId: string; title: string; type: TaskType; dueAt?: string | null; plannedDate?: string | null; plannedStartTime?: string | null; priority: TaskPriority; estimatedMinutes: number }) => Promise<void>;
   onCreateCoaching: (input: Omit<CoachingSession, 'id' | 'subjectName'>) => Promise<void>;
+  onSaveSchoolSchedule: (input: { daysOfWeek: number[]; startTime?: string; endTime?: string }) => Promise<void>;
   onDeleteCoaching: (session: CoachingSession) => Promise<void>;
   onToggle: (task: Task) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
   const [coachingSaving, setCoachingSaving] = useState(false);
+  const [schoolSaving, setSchoolSaving] = useState(false);
   const [deletingCoachingId, setDeletingCoachingId] = useState('');
   const [formError, setFormError] = useState('');
   const [coachingFormError, setCoachingFormError] = useState('');
+  const [schoolFormError, setSchoolFormError] = useState('');
+  const [schoolDays, setSchoolDays] = useState<number[]>(() => schoolSessions.map((session) => session.dayOfWeek));
+  const [schoolStartTime] = useState('07:00');
+  const [schoolEndTime, setSchoolEndTime] = useState(() => schoolSessions[0]?.endTime ?? '');
   const visibleTasks = tasks.filter((task) => filterSubject === 'all' || task.subjectId === filterSubject);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -606,7 +905,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
     const plannedDate = String(data.get('plannedDate') || '');
     const plannedStartTime = String(data.get('plannedStartTime') || '');
     if (Boolean(plannedDate) !== Boolean(plannedStartTime)) {
-      setFormError('Choose both a study date and start time to check for coaching conflicts.');
+      setFormError('Choose both a study date and start time to check for school or coaching conflicts.');
       return;
     }
     const type = String(data.get('type') || 'homework') as TaskType;
@@ -645,6 +944,31 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
     }
   }
 
+  async function submitSchoolSchedule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const daysOfWeek = [...schoolDays].sort((left, right) => left - right);
+    if (daysOfWeek.length > 0 && (!schoolStartTime || !schoolEndTime)) {
+      setSchoolFormError('Choose both school start and end times.');
+      return;
+    }
+    if (daysOfWeek.length > 0 && schoolEndTime <= schoolStartTime) {
+      setSchoolFormError('School end time must be after its start time.');
+      return;
+    }
+    setSchoolSaving(true);
+    setSchoolFormError('');
+    try {
+      await onSaveSchoolSchedule({
+        daysOfWeek,
+        ...(daysOfWeek.length > 0 ? { startTime: schoolStartTime, endTime: schoolEndTime } : {}),
+      });
+    } catch (error) {
+      setSchoolFormError(error instanceof Error ? error.message : 'Could not save your school schedule.');
+    } finally {
+      setSchoolSaving(false);
+    }
+  }
+
   async function removeCoaching(session: CoachingSession) {
     setDeletingCoachingId(session.id);
     try {
@@ -673,7 +997,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
             <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" aria-describedby="planned-slot-help" /></label>
             <button className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
           </div>
-          <p className="form-hint" id="planned-slot-help">Add weekly sessions in Coaching times below. Set both a study date and start time to check for overlaps; overlapping plans are still saved.</p>
+          <p className="form-hint" id="planned-slot-help">Add your school end time and recurring lessons in Coaching times. School warnings check only whether a planned task ends between 7:00 AM and school end; plans are still saved.</p>
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
@@ -699,6 +1023,48 @@ function WorkScreen({ subjects, tasks, coachingSessions, filterSubject, onFilter
               <button className="button button-quiet button-small" type="button" onClick={() => void removeCoaching(session)} disabled={deletingCoachingId === session.id} aria-label={`Remove ${session.title} on ${weekdayLabel(session.dayOfWeek)}`}>
                 {deletingCoachingId === session.id ? 'Removing…' : 'Remove'}
               </button>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="panel school-panel">
+        <div className="section-heading"><div><p className="panel-kicker">SCHOOL WEEK</p><h2>School times</h2></div><span className="section-count">{schoolSessions.length}</span></div>
+        <p className="school-description">Choose your school days and the time school ends. Warnings are based only on when a planned task ends. Only Sunday through Thursday can be selected.</p>
+        <form className="school-form" onSubmit={(event) => void submitSchoolSchedule(event)}>
+          <div className="school-form-grid">
+            <fieldset className="school-day-fieldset">
+              <legend>Days you attend</legend>
+              <div className="school-day-options">
+                {schoolWeekdays.map(({ dayOfWeek, label }) => {
+                  const checked = schoolDays.includes(dayOfWeek);
+                  return <label className={`school-day-choice${checked ? ' selected' : ''}`} key={dayOfWeek}>
+                    <input
+                      type="checkbox"
+                      name="schoolDays"
+                      value={dayOfWeek}
+                      aria-label={label}
+                      checked={checked}
+                      onChange={() => setSchoolDays((current) => checked
+                        ? current.filter((day) => day !== dayOfWeek)
+                        : [...current, dayOfWeek].sort((left, right) => left - right))}
+                    />
+                    <span>{label}</span>
+                  </label>;
+                })}
+              </div>
+            </fieldset>
+            <label className="field"><span>School ends</span><input type="time" value={schoolEndTime} onChange={(event) => setSchoolEndTime(event.target.value)} required={schoolDays.length > 0} /></label>
+            <button className="button button-primary" type="submit" disabled={schoolSaving || (schoolDays.length === 0 && schoolSessions.length === 0)}>
+              <Icon name="plus" size={17} />{schoolSaving ? 'Saving…' : schoolDays.length === 0 && schoolSessions.length > 0 ? 'Clear school times' : 'Save school times'}
+            </button>
+          </div>
+        </form>
+        {schoolFormError && <p className="form-error" role="alert">{schoolFormError}</p>}
+        <div className="coaching-list school-list">
+          {schoolSessions.length === 0 ? <p className="coaching-empty">No school times saved yet. Choose the days you attend and add your usual school hours.</p> : schoolSessions.map((session) => (
+            <div className="coaching-row school-row" key={session.id}>
+              <span className="coaching-row-icon"><Icon name="calendar" size={17} /></span>
+              <div className="coaching-row-copy"><strong>{schoolWeekdays.find(({ dayOfWeek }) => dayOfWeek === session.dayOfWeek)?.label ?? weekdayLabel(session.dayOfWeek)}</strong><span>Ends {formatTime(session.endTime)}</span></div>
             </div>
           ))}
         </div>
@@ -784,6 +1150,7 @@ function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: ()
         <div className="task-title-line"><strong>{task.title}</strong><span className={`priority priority-${task.priority}`}>{task.priority}</span></div>
         <div className="task-meta"><span className="subject-dot" style={{ backgroundColor: task.subjectColor }} />{task.subjectName}<span className="meta-divider">·</span><span><Icon name="clock" size={13} />{task.estimatedMinutes} min</span>{task.plannedDate && task.plannedStartTime && <span className="task-meta-planned"><Icon name="calendar" size={13} />Planned {formatPlannedDate(task.plannedDate)} · {formatTime(task.plannedStartTime)}</span>}</div>
         {task.coachingConflicts.length > 0 && <p className="coaching-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.coachingConflicts.map((session) => `${session.title} (${weekdayLabel(session.dayOfWeek)}, ${formatTime(session.startTime)}–${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
+        {(task.schoolConflicts?.length ?? 0) > 0 && <p className="coaching-warning school-warning" role="note"><Icon name="calendar" size={14} /><span>Overlaps {task.schoolConflicts?.map((session) => `school hours (${weekdayLabel(session.dayOfWeek)}, ends ${formatTime(session.endTime)})`).join('; ')}. This plan is saved; consider another time.</span></p>}
       </div>
       <div className={`task-due ${dueLabel(task.dueAt) === 'Overdue' ? 'due-overdue' : ''}`}><span>{dueLabel(task.dueAt)}</span>{task.dueAt && <small>{formatDate(task.dueAt, { weekday: 'short', month: 'short', day: 'numeric' })}</small>}</div>
     </article>
@@ -793,22 +1160,22 @@ function TaskRow({ task, onToggle, compact = false }: { task: Task; onToggle: ()
 interface QuizQuestion { topic: string; prompt: string; options: string[]; answer: string; explanation: string }
 
 const reviewedQuizzes: Record<string, QuizQuestion[]> = {
-  Mathematics: [
+  'Mathematics (Syllabus D)': [
     { topic: 'Two-step equations', prompt: 'Solve: 2x + 4 = 12', options: ['x = 2', 'x = 4', 'x = 8'], answer: 'x = 4', explanation: 'Subtract 4 from both sides to get 2x = 8, then divide by 2.' },
     { topic: 'Fractions', prompt: 'Which fraction is equal to one half?', options: ['2/4', '2/3', '1/3'], answer: '2/4', explanation: 'Two fourths simplifies to one half when the numerator and denominator are divided by 2.' },
   ],
-  Science: [
+  Biology: [
     { topic: 'Cell parts', prompt: 'Which cell part controls what enters and leaves the cell?', options: ['Cell membrane', 'Cell wall', 'Chloroplast'], answer: 'Cell membrane', explanation: 'The cell membrane regulates what moves into and out of the cell.' },
     { topic: 'Photosynthesis', prompt: 'Which plant-cell structures capture light for photosynthesis?', options: ['Chloroplasts', 'Ribosomes', 'Vacuoles'], answer: 'Chloroplasts', explanation: 'Chloroplasts contain chlorophyll, which absorbs light energy for photosynthesis.' },
   ],
 };
 
 const hardReviewedQuizzes: Record<string, QuizQuestion[]> = {
-  Mathematics: [
+  'Mathematics (Syllabus D)': [
     { topic: 'Two-step equations', prompt: 'Solve: 3(2x − 1) = 21', options: ['x = 3', 'x = 4', 'x = 12'], answer: 'x = 4', explanation: 'Expand to 6x − 3 = 21, add 3 to get 6x = 24, then divide by 6.' },
     { topic: 'Fractions', prompt: 'Calculate 3/4 + 5/6.', options: ['19/12', '8/10', '11/12'], answer: '19/12', explanation: 'Use denominator 12: 3/4 = 9/12 and 5/6 = 10/12, so the sum is 19/12 (1 7/12).' },
   ],
-  Science: [
+  Biology: [
     { topic: 'Cell parts', prompt: 'A cell is making many proteins. Which structure assembles amino acids into proteins?', options: ['Ribosome', 'Nucleus', 'Cell membrane'], answer: 'Ribosome', explanation: 'Ribosomes join amino acids to build proteins.' },
     { topic: 'Photosynthesis', prompt: 'A plant has enough light and water but little CO₂. Which input most likely limits glucose production?', options: ['Carbon dioxide', 'Oxygen', 'Chlorophyll'], answer: 'Carbon dioxide', explanation: 'Carbon dioxide is a reactant in photosynthesis, so a shortage can limit glucose production.' },
   ],
@@ -921,7 +1288,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
       setTimeExpired(false);
       if (selectedQuestions.length === 0) {
         const topics = [...new Set(questionBank.map((question) => question.topic))].join(', ');
-        setQuizError(`No team-checked ${hardMode ? 'hard-mode ' : ''}questions match “${selection.focusTopic}”. Try one of these topics: ${topics || 'Math or Science'}.`);
+        setQuizError(`No team-checked ${hardMode ? 'hard-mode ' : ''}questions match “${selection.focusTopic}”. Try one of these topics: ${topics || 'Mathematics or Biology'}.`);
       }
     } catch (error) {
       setQuizError(error instanceof Error ? error.message : 'Could not choose a practice focus.');
@@ -962,7 +1329,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
 
   return (
     <>
-      <section className="page-intro learn-intro"><div><p className="eyebrow">LEARN A LITTLE, REMEMBER A LOT</p><h2>Study from your own space.</h2><p className="muted-copy">Choose a subject to review a note and try a short, team-checked quiz.</p></div><div className="intro-art intro-art-mint"><Icon name="learn" size={35} /></div></section>
+      <section className="page-intro learn-intro"><div><p className="eyebrow">THE REVIEW DESK</p><h2>Keep notes beside a short check.</h2><p className="muted-copy">Choose a subject, revisit a note, then practise with checked sample questions.</p></div><div className="intro-art intro-art-mint"><Icon name="learn" size={35} /></div></section>
       <div className="learn-toolbar"><label className="field learn-subject-select"><span>Choose a subject</span><select value={selectedSubject} onChange={(event) => { onSelectedSubject(event.target.value); setPracticeTopic(''); resetPractice(); }} disabled={!subjects.length || practiceLoading || hardControlsLocked}><option value="" disabled>Select a subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
         {selected && <span className="subject-chip"><span className="subject-color" style={{ backgroundColor: selected.color }} />{selected.name}</span>}
       </div>
@@ -979,13 +1346,13 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, onSelectedSub
             {currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
           </section>
           <section className="panel quiz-panel">
-            <div className="panel-heading"><div className="quiz-mark"><Icon name="sparkle" size={20} /></div><div><p className="panel-kicker">ADAPTIVE PRACTICE <span className="beta-tag">RULE-BASED</span></p><h2>Build a smart quiz</h2></div></div>
+            <div className="panel-heading"><div className="quiz-mark"><Icon name="book" size={20} /></div><div><p className="panel-kicker">PRACTICE BUILDER · RULE-BASED</p><h2>Make a practice set</h2></div></div>
             <p className="panel-description">Enter a topic, or let the practice helper use your latest missed topic to pick from the team-checked question bank.</p>
             <div className="practice-controls">
               <label className="field"><span>Topic to practise <em>(optional)</em></span><input value={practiceTopic} maxLength={120} placeholder="e.g. fractions or cell parts" disabled={practiceLoading || hardControlsLocked} onChange={(event) => { setPracticeTopic(event.target.value); resetPractice(); }} /></label>
               <label className="hard-mode-toggle"><input type="checkbox" checked={hardMode} disabled={practiceLoading || hardControlsLocked} onChange={(event) => { setHardMode(event.target.checked); resetPractice(); }} /><span><strong>Hard mode</strong><small>Harder checked questions · 60 seconds</small></span></label>
             </div>
-            <button className="button button-soft full-button" type="button" onClick={() => void buildPracticeSet()} disabled={practiceLoading || !selected || hardControlsLocked}>{practiceLoading ? 'Choosing questions…' : <><Icon name="sparkle" size={16} />Choose my questions</>}</button>
+            <button className="button button-soft full-button" type="button" onClick={() => void buildPracticeSet()} disabled={practiceLoading || !selected || hardControlsLocked}>{practiceLoading ? 'Choosing questions…' : <><Icon name="book" size={16} />Choose my questions</>}</button>
             {practiceFocus && <div className="practice-rationale"><strong>{practiceFocus.rationale}</strong><p>Saving this result feeds your Study Helper, so future task suggestions can respond to your practice.</p><small>{practiceFocus.disclaimer}</small></div>}
             {quizError && <p className="form-error" role="alert">{quizError}</p>}
             {questions.length === 0 ? <div className="quiz-empty"><span className="quiz-empty-icon"><Icon name="learn" size={20} /></span><strong>{practiceFocus ? 'No matching reviewed questions' : 'Choose a practice focus'}</strong><p>{practiceFocus ? 'Try one of the listed topics, or turn off Hard mode to see the regular reviewed set.' : 'The helper uses your entered topic or latest quiz result to pick a checked set.'}</p></div> : <>
@@ -1023,33 +1390,6 @@ function StudyHabitChart({ week }: { week: Array<{ date: string; minutes: number
       </div>)}</div>
       <table className="sr-only"><caption>Daily focus minutes for the last seven days</caption><thead><tr><th scope="col">Day</th><th scope="col">Minutes</th></tr></thead><tbody>{week.map((day) => <tr key={day.date}><th scope="row">{formatPlannedDate(day.date)}</th><td>{day.minutes}</td></tr>)}</tbody></table>
     </figure>
-  );
-}
-
-function MentorScreen({ progress, tasks, attempts, subjects, focusSessions }: {
-  progress: Progress | null; tasks: Task[]; attempts: QuizAttempt[]; subjects: Subject[]; focusSessions: FocusSession[];
-}) {
-  const openTasks = tasks.filter((task) => task.status !== 'done').slice(0, 4);
-  const weeklyMinutes = progress?.focus.week.reduce((total, day) => total + day.minutes, 0) ?? 0;
-  return (
-    <>
-      <section className="page-intro mentor-intro"><div><p className="eyebrow">READ-ONLY SAMPLE VIEW</p><h2>Support the student’s next step.</h2><p className="muted-copy">Review workload, recent learning, and logged focus time without changing the student’s records.</p></div><div className="intro-art intro-art-lavender"><Icon name="chart" size={35} /></div></section>
-      <section className="stats-grid">
-        <StatCard label="Open tasks" value={String(progress?.tasks.open ?? 0)} detail={`Across ${subjects.length} sample subjects`} icon="check" tone="lavender" />
-        <StatCard label="Focus last 7 days" value={formatDuration(weeklyMinutes)} detail={`${progress?.focus.sessionCount ?? 0} sessions logged overall`} icon="chart" tone="mint" />
-        <StatCard label="Quiz accuracy" value={progress?.quizAccuracy === null || progress?.quizAccuracy === undefined ? '—' : `${progress.quizAccuracy}%`} detail={`${attempts.length} saved practice results`} icon="learn" tone="peach" />
-      </section>
-      <div className="dashboard-grid mentor-grid">
-        <section className="panel mentor-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus time · last 7 days</h2></div></div><StudyHabitChart week={progress?.focus.week ?? []} /></section>
-        <section className="panel mentor-sessions-panel"><div className="section-heading"><div><p className="panel-kicker">RECENT FOCUS</p><h2>Logged sessions</h2></div></div>
-          {focusSessions.length === 0 ? <EmptyState title="No sessions logged yet" copy="The student can use Focus mode to record actual study time." /> : <div className="focus-history-list">{focusSessions.slice(0, 4).map((session) => <article className="focus-history-row" key={session.id}><span className="focus-history-icon"><Icon name="clock" size={16} /></span><div><strong>{session.taskTitle || session.subjectName || 'Independent study'}</strong><span>{formatDate(session.startedAt, { month: 'short', day: 'numeric' })}</span></div><b>{formatDuration(session.minutesStudied)}</b></article>)}</div>}
-        </section>
-      </div>
-      <section className="panel mentor-work-panel"><div className="section-heading"><div><p className="panel-kicker">UP NEXT</p><h2>Work to check in on</h2></div><span className="section-count">{openTasks.length}</span></div>
-        {openTasks.length === 0 ? <EmptyState title="No open tasks" copy="There is no current work to review." /> : <div className="mentor-task-list">{openTasks.map((task) => <article className="mentor-task-row" key={task.id}><span className="subject-dot" style={{ backgroundColor: task.subjectColor }} /><div><strong>{task.title}</strong><span>{task.subjectName} · {dueLabel(task.dueAt)}</span></div><span className={`priority priority-${task.priority}`}>{task.priority}</span></article>)}</div>}
-      </section>
-      <p className="projection-note"><Icon name="sparkle" size={16} /> This teacher/parent view is a demo role only. All records are fictional sample data; there are no real accounts.</p>
-    </>
   );
 }
 
@@ -1175,11 +1515,11 @@ function GradeTrackerPanel({ subjects, grades, onCreateGrade, onDeleteGrade, onG
           const subjectGrades = grades.filter((grade) => grade.subjectId === summary.subjectId);
           return <article className="grade-subject-card" key={summary.subjectId}>
             <div className="grade-subject-heading">
-              <span className="subject-color" style={{ backgroundColor: subject?.color || '#6d63d9' }} />
+              <span className="subject-color" style={{ backgroundColor: subject?.color || '#35614d' }} />
               <div className="grade-subject-name"><h3>{summary.subjectName}</h3><span>{summary.assessmentCount} recorded {summary.assessmentCount === 1 ? 'assessment' : 'assessments'}</span></div>
               <div className="grade-current-value"><strong>{summary.currentGrade === null ? '—' : `${summary.currentGrade}%`}</strong><span>current grade</span></div>
             </div>
-            <div className="grade-weight-progress"><div className="subject-progress-label"><span>Course weight recorded</span><strong>{summary.gradedWeight}%</strong></div><div className="progress-track"><span style={{ width: `${summary.gradedWeight}%`, backgroundColor: subject?.color || '#6d63d9' }} /></div></div>
+            <div className="grade-weight-progress"><div className="subject-progress-label"><span>Course weight recorded</span><strong>{summary.gradedWeight}%</strong></div><div className="progress-track"><span style={{ width: `${summary.gradedWeight}%`, backgroundColor: subject?.color || '#35614d' }} /></div></div>
             <div className="grade-projection" role="status">
               <strong>Target: {targetGrade}% overall</strong>
               {summary.requiredAverage === null ? <p>{summary.currentGrade !== null && summary.currentGrade >= targetGrade ? 'All course weight is recorded and this target is reached.' : `All course weight is recorded. The entered grade is ${summary.currentGrade ?? 'not available'}%.`}</p> : summary.requiredAverage <= 0 ? <p>This target is already covered by entered scores; even a 0% average on the remaining {summary.remainingWeight}% would keep it in reach.</p> : summary.requiredAverage > 100 ? <p>This target would require {summary.requiredAverage}% across the remaining {summary.remainingWeight}% — above 100%, so it is not reachable from the entered scores alone.</p> : <p>Aim for about <b>{summary.requiredAverage}%</b> average across the remaining <b>{summary.remainingWeight}%</b> of the course.</p>}
@@ -1222,13 +1562,13 @@ function ProgressScreen({ progress, attempts, subjects, grades, onCreateGrade, o
           {!progress?.subjects.length ? <EmptyState title="Progress will build here" copy="Finish a task or save a quiz result to see your study overview." /> : <div className="subject-progress-list">{progress.subjects.map((item) => <article className="subject-progress-row" key={item.id}><div className="subject-progress-top"><span><span className="subject-color" style={{ backgroundColor: item.color }} />{item.name}</span><strong>{item.taskProgress}%</strong></div><div className="progress-track"><span style={{ width: `${item.taskProgress}%`, backgroundColor: item.color }} /></div><div className="subject-progress-foot"><span>{item.completedTasks} of {item.taskCount} tasks complete</span><span>{item.quizAccuracy === null ? 'No quiz yet' : `${item.quizAccuracy}% quiz accuracy`}</span></div></article>)}</div>}
         </section>
         <section className="panel recent-panel"><div className="section-heading"><div><p className="panel-kicker">PRACTICE HISTORY</p><h2>Recent quizzes</h2></div></div>
-          {latestAttempts.length === 0 ? <EmptyState title="No saved quizzes yet" copy="Try a quick check in My Learning to start your history." /> : <div className="recent-list">{latestAttempts.map((attempt) => <article className="recent-row" key={attempt.id}><div className="recent-score-icon"><Icon name="learn" size={17} /></div><div><strong>{attempt.topic || 'Quick practice'}</strong><span>{subjects.find((subject) => subject.id === attempt.subjectId)?.name || 'Subject'} · {formatDate(attempt.createdAt, { month: 'short', day: 'numeric' })}</span></div><b>{attempt.score}/{attempt.totalQuestions}</b></article>)}</div>}
+          {latestAttempts.length === 0 ? <EmptyState title="No saved quizzes yet" copy="Try a quick check in Notes & practice to start your history." /> : <div className="recent-list">{latestAttempts.map((attempt) => <article className="recent-row" key={attempt.id}><div className="recent-score-icon"><Icon name="learn" size={17} /></div><div><strong>{attempt.topic || 'Quick practice'}</strong><span>{subjects.find((subject) => subject.id === attempt.subjectId)?.name || 'Subject'} · {formatDate(attempt.createdAt, { month: 'short', day: 'numeric' })}</span></div><b>{attempt.score}/{attempt.totalQuestions}</b></article>)}</div>}
         </section>
       </div>
       <section className="panel study-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus minutes · last 7 days</h2></div></div>
         {weeklyFocusMinutes === 0 ? <EmptyState title="No focus time logged in the last seven days" copy="Use Focus mode to track a real study session; your chart will update here." /> : <StudyHabitChart week={progress?.focus.week ?? []} />}
       </section>
-      <p className="projection-note"><Icon name="sparkle" size={16} /> These numbers come from tasks, quiz results, and focus sessions saved in this fictional sample workspace. They are not grades or predictions.</p>
+      <p className="projection-note"><Icon name="chart" size={16} /> These numbers come from the work saved in your account. Estimates are not grades or predictions.</p>
     </>
   );
 }
