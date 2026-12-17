@@ -233,6 +233,7 @@ describe('StudySpace user journeys', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toMatch(/session expired/i);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/POST \/api\//i);
     expect(screen.queryByText(task.title)).toBeNull();
     expect(screen.queryByText(authUser.handle)).toBeNull();
   });
