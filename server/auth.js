@@ -69,19 +69,38 @@ export function readSessionCookie(cookieHeader) {
   return cookie ? cookie.slice(prefix.length) : '';
 }
 
+function arenaPreviewRequest(request) {
+  const hostValues = [request.headers.host, request.headers['x-forwarded-host']];
+  try {
+    if (request.headers.origin) hostValues.push(new URL(request.headers.origin).hostname);
+  } catch { /* Ignore malformed optional Origin headers. */ }
+  return hostValues.some((value) => String(value || '').split(':')[0].toLowerCase().endsWith('.e2b.app'));
+}
+
 function secureCookie(request) {
-  return request.secure || request.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  return arenaPreviewRequest(request)
+    || request.secure
+    || request.headers['x-forwarded-proto'] === 'https'
+    || process.env.NODE_ENV === 'production';
+}
+
+function cookieSameSite(request) {
+  return arenaPreviewRequest(request) ? 'SameSite=None' : 'SameSite=Lax';
 }
 
 export function sessionCookie(request, token, maxAgeSeconds) {
-  const attributes = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  const preview = arenaPreviewRequest(request);
+  const attributes = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', cookieSameSite(request)];
   if (Number.isFinite(maxAgeSeconds)) attributes.push(`Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`);
   if (secureCookie(request)) attributes.push('Secure');
+  if (preview) attributes.push('Partitioned');
   return attributes.join('; ');
 }
 
 export function clearSessionCookie(request) {
-  const attributes = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  const preview = arenaPreviewRequest(request);
+  const attributes = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', cookieSameSite(request), 'Max-Age=0'];
   if (secureCookie(request)) attributes.push('Secure');
+  if (preview) attributes.push('Partitioned');
   return attributes.join('; ');
 }
