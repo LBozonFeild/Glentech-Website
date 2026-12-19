@@ -83,6 +83,12 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Try demo · no sign-up' }).count(), 1, 'landing page exposes the demo entry');
   assert.equal(await page.getByRole('button', { name: 'Sign in', exact: true }).count(), 1, 'landing page exposes sign-in');
   assert.equal((await page.locator('.public-brand .brand-name').innerText()).trim(), 'studyline', 'landing page uses the selected Studyline brand');
+  const demoButtonStyle = await page.locator('.public-demo-link').evaluate((element) => ({
+    backgroundColor: getComputedStyle(element).backgroundColor,
+    borderTopStyle: getComputedStyle(element).borderTopStyle,
+  }));
+  assert.notEqual(demoButtonStyle.backgroundColor, 'rgba(0, 0, 0, 0)', 'demo entry is visibly styled as a button');
+  assert.equal(demoButtonStyle.borderTopStyle, 'solid', 'demo entry has a visible button border');
   assert.equal(await page.getByText(/About me|A NOTE FROM ME/i).count(), 0, 'public landing does not show personal profile copy');
 
   for (const width of widths) {
