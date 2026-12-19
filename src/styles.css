@@ -2212,3 +2212,8 @@ html, body, .app-shell { background: #30463b; }
 .tutorial-page-indicator { color: #35614d; font-size: 9px; font-weight: 750; letter-spacing: .08em; margin: 10px 0 0; text-transform: uppercase; }
 .tutorial-active .page-content, .tutorial-active .topbar-copy { animation: tutorial-page-change .72s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes tutorial-page-change { from { opacity: .45; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.tutorial-footer-actions { align-items: center; display: flex; gap: 9px; }
+.tutorial-next { align-items: center; background: #4b9c72; border: 0; border-radius: 8px; color: #fff; cursor: pointer; display: inline-flex; font-size: 11px; font-weight: 700; gap: 7px; min-height: 34px; padding: 0 13px; transition: background .15s ease, opacity .15s ease, transform .15s ease; }
+.tutorial-next:hover:not(:disabled) { background: #3e875f; transform: translateY(-1px); }
+.tutorial-next:disabled { cursor: not-allowed; opacity: .42; }
+.tutorial-next span { font-size: 18px; line-height: 1; }

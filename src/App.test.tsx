@@ -179,9 +179,15 @@ describe('Studyline user journeys', () => {
     await user.click(screen.getByRole('button', { name: 'Take a feature tour' }));
     expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /Find a next step/ }));
+    expect(screen.getByRole('heading', { name: 'Today at the desk' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
-    expect(screen.getByText(/Click “Add subject”/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Add subject' }));
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('heading', { name: 'My work' })).toBeTruthy();
   });
 
   it('surfaces upcoming O Level exams on Today with a direct review action', async () => {

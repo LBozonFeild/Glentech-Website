@@ -318,6 +318,7 @@ function AuthExperience({
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
   const [tutorialStep, setTutorialStep] = useState<number | null>(null);
+  const [tutorialTargetAcknowledged, setTutorialTargetAcknowledged] = useState(false);
   const [tutorialTargetRect, setTutorialTargetRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [initialAuthMode, setInitialAuthMode] = useState<AuthMode>('login');
@@ -730,12 +731,13 @@ function App() {
   }
 
   const page = pageCopy[screen];
-  const startTutorial = () => { setScreen(tutorialSteps[0].screen); setTutorialStep(0); };
+  const startTutorial = () => { setScreen(tutorialSteps[0].screen); setTutorialTargetAcknowledged(false); setTutorialStep(0); };
   const moveTutorial = (direction: -1 | 1) => {
     if (tutorialStep === null) return;
     const next = tutorialStep + direction;
     if (next < 0) return;
     if (next >= tutorialSteps.length) { setTutorialStep(null); return; }
+    setTutorialTargetAcknowledged(false);
     setTutorialStep(next);
     setScreen(tutorialSteps[next].screen);
   };
@@ -761,10 +763,9 @@ function App() {
         if (tutorialStep === null || (event.target as HTMLElement).closest('.tutorial-card')) return;
         const clicked = (event.target as HTMLElement).closest<HTMLElement>('[data-tour-target]');
         if (clicked?.dataset.tourTarget === tutorialSteps[tutorialStep].target) {
-          if (tutorialStep === tutorialSteps.length - 1) { setTutorialStep(null); return; }
           event.preventDefault();
           event.stopPropagation();
-          moveTutorial(1);
+          setTutorialTargetAcknowledged(true);
           return;
         }
         event.preventDefault();
@@ -920,7 +921,7 @@ function App() {
             <div className="tutorial-step-dots" aria-label={`Step ${tutorialStep + 1} of ${tutorialSteps.length}`}>
               {tutorialSteps.map((step, index) => <span key={step.target} className={index === tutorialStep ? 'active' : ''} aria-current={index === tutorialStep ? 'step' : undefined} />)}
             </div>
-            <button type="button" className="tutorial-skip" onClick={() => setTutorialStep(null)}>Skip</button>
+            <div className="tutorial-footer-actions"><button type="button" className="tutorial-skip" onClick={() => setTutorialStep(null)}>Skip</button><button type="button" className="tutorial-next" onClick={() => moveTutorial(1)} disabled={tutorialStep > 0 && !tutorialTargetAcknowledged} title={tutorialStep > 0 && !tutorialTargetAcknowledged ? 'Click the highlighted control on this page first.' : undefined}>{tutorialStep === tutorialSteps.length - 1 ? 'Finish' : 'Next'} <span aria-hidden="true">›</span></button></div>
           </div>
         </section>
       </div>}
