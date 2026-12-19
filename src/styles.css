@@ -2120,7 +2120,8 @@ html, body, .app-shell { background: #30463b; }
 
 /* Account actions live in the lower-left profile menu instead of the page header. */
 .profile-menu { align-self: end; position: relative; z-index: 30; }
-.profile-menu > .sidebar-profile { cursor: pointer; list-style: none; }
+.profile-menu > .sidebar-profile { cursor: pointer; list-style: none; max-width: 100%; width: max-content; }
+.profile-menu > .sidebar-profile .profile-dot { margin-left: 0; }
 .profile-menu > .sidebar-profile::-webkit-details-marker { display: none; }
 .profile-menu-panel { background: var(--theme-sheet, #fffaf2); border: 1px solid var(--theme-edge, var(--line)); border-radius: 12px; box-shadow: 0 12px 30px rgba(37, 40, 33, .16); display: grid; gap: 10px; left: 0; max-height: calc(100dvh - 28px); overflow-y: auto; padding: 13px; position: absolute; bottom: calc(100% + 10px); width: min(310px, calc(100vw - 32px)); z-index: 40; }
 .profile-menu-status { align-items: center; background: var(--theme-soft, #f3f0e7); border: 1px solid var(--theme-edge, var(--line)); border-radius: 8px; color: var(--theme-muted, #716e62); display: flex; font-size: 11px; gap: 8px; padding: 9px 10px; }
