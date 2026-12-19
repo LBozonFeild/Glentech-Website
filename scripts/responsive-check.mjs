@@ -10,7 +10,7 @@ import { chromium } from '@playwright/test';
 
 const baseUrl = process.env.BASE_URL || 'http://127.0.0.1:3001';
 const widths = [281, 317, 359, 413, 527, 683, 877, 1003, 1237, 1499];
-const cardGrids = ['.public-feature-grid', '.subject-grid', '.progress-stats', '.stats-grid', '.topic-practice-list'];
+const cardGrids = ['.subject-grid', '.progress-stats', '.stats-grid', '.topic-practice-list'];
 
 async function launchOptions() {
   if (process.env.PLAYWRIGHT_EXECUTABLE_PATH) return { headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH };
@@ -90,6 +90,7 @@ try {
   assert.notEqual(demoButtonStyle.backgroundColor, 'rgba(0, 0, 0, 0)', 'demo entry is visibly styled as a button');
   assert.equal(demoButtonStyle.borderTopStyle, 'solid', 'demo entry has a visible button border');
   assert.equal(await page.getByText(/About me|A NOTE FROM ME/i).count(), 0, 'public landing does not show personal profile copy');
+  assert.equal(await page.locator('.public-features, .public-feature-grid').count(), 0, 'public landing omits the removed feature-card section');
 
   for (const width of widths) {
     const height = [553, 701, 847, 913, 677, 1009, 739, 821, 967, 611][widths.indexOf(width)];
