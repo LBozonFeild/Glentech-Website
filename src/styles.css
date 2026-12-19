@@ -2205,3 +2205,10 @@ html, body, .app-shell { background: #30463b; }
 .tutorial-step-dots span.active { background: #4f9b76; border-radius: 999px; width: 20px; }
 .tutorial-skip { background: transparent; border: 0; border-radius: 7px; color: #68716b; cursor: pointer; font-size: 11px; padding: 7px 10px; }
 .tutorial-skip:hover { background: #f1f3ed; color: #303a32; }
+
+.tutorial-card { transition: top .72s cubic-bezier(.22,.72,.22,1), left .72s cubic-bezier(.22,.72,.22,1), width .55s ease, block-size .45s ease; }
+.tutorial-shade { transition: top .68s ease, left .68s ease, width .68s ease, height .68s ease; }
+.tutorial-section, .tutorial-card h2, .tutorial-description-box { animation-duration: .55s; }
+.tutorial-page-indicator { color: #35614d; font-size: 9px; font-weight: 750; letter-spacing: .08em; margin: 10px 0 0; text-transform: uppercase; }
+.tutorial-active .page-content, .tutorial-active .topbar-copy { animation: tutorial-page-change .72s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes tutorial-page-change { from { opacity: .45; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }

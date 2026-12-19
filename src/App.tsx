@@ -754,7 +754,7 @@ function App() {
 
   return (
     <div
-      className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''} ${dyslexiaFont ? 'access-dyslexia-font' : ''}`}
+      className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''} ${dyslexiaFont ? 'access-dyslexia-font' : ''} ${tutorialStep !== null ? 'tutorial-active' : ''}`}
       data-theme={appearanceTheme}
       style={appearanceStyle}
       onClickCapture={(event) => {
@@ -914,6 +914,7 @@ function App() {
           return { top, left, right: 'auto', bottom: 'auto', width: cardWidth };
         })() : undefined} role="dialog" aria-modal="true" aria-label="Studyline feature tour" aria-describedby="tutorial-description">
           <div className="tutorial-card-topline"><span className="tutorial-step-icon" aria-hidden="true">{tutorialStep + 1}</span><strong>{tutorialSteps[tutorialStep].title}</strong><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
+          <p className="tutorial-page-indicator">NOW ON · {tutorialStep === tutorialSteps.length - 1 ? 'Profile settings' : pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
           <div className="tutorial-description-box"><p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p></div>
           <div className="tutorial-card-footer">
             <div className="tutorial-step-dots" aria-label={`Step ${tutorialStep + 1} of ${tutorialSteps.length}`}>
