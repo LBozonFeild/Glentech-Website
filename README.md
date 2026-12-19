@@ -49,7 +49,7 @@ With `npm run dev` running, use a second terminal to run:
 npm run visual:check
 ```
 
-The browser check first verifies the sign-in and registration layouts at desktop, tablet, and phone widths (1440, 1024, 768, 390, 360, and 320 pixels): the desktop panel uses roughly 30–40% of the viewport on the right, while mobile authentication fills the screen. It then signs in and visits all six student screens at those widths, checking that navigation is accessible and layouts do not overflow. It also checks the shared bundled handwritten font, Paper & Ink's torn notebook surfaces and dotted rules, footer placement on the short Today view, page transitions and reduced-motion support, alternate themes, large text/high contrast, the accessible focus chart, and browser errors. Desktop and phone screenshots are saved in `.arena/visual-check/` and are not tracked by Git. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
+The browser check visits the public landing page, sign-in screen, and all six student screens at irregular viewport widths from 281px to 1499px (including narrow, tablet, and wide layouts). It checks for horizontal overflow, verifies content-card grids never exceed two columns, and confirms the public demo/sign-in entry points are present. Linux uses the bundled Chromium; on macOS or Windows, install Playwright's browser once with `npx playwright install chromium` before running the check. Set `PLAYWRIGHT_EXECUTABLE_PATH` to use a different local Chromium binary.
 
 ## What works
 
