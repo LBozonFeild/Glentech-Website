@@ -2093,6 +2093,12 @@ html, body, .app-shell { background: #30463b; }
 @media(max-width:760px) { .public-nav nav { gap: 12px; } }
 .app-shell .exam-countdown-copy small { color: var(--theme-label); font-size: 10px; line-height: 1.4; }
 
+/* Keep subject setup in a controlled grid so labels never collide at any width. */
+.inline-form.subject-form { align-items: end; display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.subject-form .field:first-child,
+.subject-form > button { grid-column: 1/-1; }
+.subject-form .color-field { flex: initial; }
+
 /* Content-card layouts are capped at two columns; avoid three-up card rows. */
 .stats-grid,
 .progress-stats,

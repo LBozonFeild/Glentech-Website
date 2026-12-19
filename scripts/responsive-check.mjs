@@ -37,6 +37,16 @@ async function assertLayout(page, width, label) {
       right: Math.round(element.getBoundingClientRect().right),
       width: Math.round(element.getBoundingClientRect().width),
     })).filter((element) => element.right > window.innerWidth + 1).slice(0, 8),
+    subjectFormOverlaps: (() => {
+      const form = document.querySelector('.subject-form');
+      if (!form) return [];
+      const fields = [...form.children];
+      return fields.flatMap((first, index) => fields.slice(index + 1).filter((second) => {
+        const a = first.getBoundingClientRect();
+        const b = second.getBoundingClientRect();
+        return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      }).map((second) => `${first.textContent?.trim().slice(0, 28)} overlaps ${second.textContent?.trim().slice(0, 28)}`));
+    })(),
     cards: selectors.flatMap((selector) => [...document.querySelectorAll(selector)].map((element) => ({
       selector,
       columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length,
@@ -58,6 +68,7 @@ async function assertLayout(page, width, label) {
     assert.deepEqual(grid.overlaps, [], `${width}px ${label}: cards overlap in ${grid.selector}`);
   }
   assert.deepEqual(result.textOverflow, [], `${width}px ${label}: text is overflowing its own layout box`);
+  assert.deepEqual(result.subjectFormOverlaps, [], `${width}px ${label}: subject form fields overlap`);
 }
 
 const browser = await chromium.launch(await launchOptions());
