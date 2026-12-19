@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { driver } from 'driver.js';
+import type { Driver, DriveStep, HookOpts, InteractionOpts } from 'driver.js';
+import 'driver.js/dist/driver.css';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
@@ -36,14 +39,31 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
   { id: 'progress', label: 'Progress', icon: 'chart' },
 ];
 
-const tutorialSteps: Array<{ screen: Screen; target: string; title: string; description: string }> = [
-  { screen: 'today', target: 'today-plan', title: 'Your daily home', description: 'Click “Find a next step” to get a study suggestion based on your available time, open work, and quiz history.' },
-  { screen: 'subjects', target: 'subjects-add', title: 'Keep subjects organised', description: 'Click “Add subject” to add a CAIE O Level class with its exam date, weekly goal, and color.' },
-  { screen: 'work', target: 'work-add', title: 'Plan your work and week', description: 'Click “Add to my work” to save a task with its subject, deadline, priority, and estimated time. Coaching and school times help flag conflicts.' },
-  { screen: 'learn', target: 'learn-add-note', title: 'Notes and practice', description: 'Click “Add note” to save revision material. Use flashcards and quizzes to practise; Gemini study help is optional in Settings.' },
-  { screen: 'focus', target: 'focus-start', title: 'Focus sessions', description: 'Click “Start focus timer” to track a session for the selected subject or task, then save the time you studied.' },
-  { screen: 'progress', target: 'progress-score', title: 'Track your progress', description: 'Click “Save score” to add an assessment. Study time, quiz history, and weighted grades are tracked here.' },
-  { screen: 'today', target: 'account-settings', title: 'Make Studyline yours', description: 'Click “Settings” to change the theme, accent, and reading preferences, manage Gemini, or sign out.' },
+const tutorialSteps: Array<{ screen: Screen; target: string; title: string; description: string; kind: 'feature' | 'navigation' }> = [
+  { screen: 'today', target: 'today-tasks', kind: 'feature', title: 'Up next', description: 'See your next open tasks here, mark one complete, or open My work for the full list.' },
+  { screen: 'today', target: 'today-plan', kind: 'feature', title: 'Find a next step', description: 'Choose your available time and optional subject, then ask for a suggestion based on your tasks and quiz history.' },
+  { screen: 'subjects', target: 'nav-subjects', kind: 'navigation', title: 'Next: Subjects', description: 'Choose Subjects in the left sidebar to continue the tour on that page.' },
+  { screen: 'subjects', target: 'subjects-add', kind: 'feature', title: 'Add a subject', description: 'Add a CAIE O Level class with its exam date, weekly goal, and color. The page banner is an introduction, not a separate tour stop.' },
+  { screen: 'subjects', target: 'subjects-list', kind: 'feature', title: 'Your subjects', description: 'Subject cards keep class details, related work, and progress together.' },
+  { screen: 'work', target: 'nav-work', kind: 'navigation', title: 'Next: My work', description: 'Choose My work in the left sidebar to continue.' },
+  { screen: 'work', target: 'work-add', kind: 'feature', title: 'Add a task', description: 'Save work with its subject, deadline, priority, and estimated time.' },
+  { screen: 'work', target: 'work-coaching', kind: 'feature', title: 'Coaching schedule', description: 'Add recurring coaching times; possible overlaps with study plans are flagged.' },
+  { screen: 'work', target: 'work-school', kind: 'feature', title: 'School schedule', description: 'Set school days and hours so task plans can surface possible conflicts.' },
+  { screen: 'work', target: 'work-list', kind: 'feature', title: 'Task list', description: 'Review open work, filter by class, and mark tasks complete as you finish them.' },
+  { screen: 'learn', target: 'nav-learn', kind: 'navigation', title: 'Next: Learn', description: 'Choose Learn in the left sidebar to continue.' },
+  { screen: 'learn', target: 'learn-add-note', kind: 'feature', title: 'Save a revision note', description: 'Add notes for the selected subject, then review them or turn them into flashcards.' },
+  { screen: 'learn', target: 'learn-flashcards', kind: 'feature', title: 'Flashcards and practice', description: 'Use recall cards to rehearse notes, then test yourself with checked practice questions.' },
+  { screen: 'learn', target: 'learn-practice', kind: 'feature', title: 'Practice builder', description: 'Choose a topic and build a checked question set; saved results feed into your progress.' },
+  { screen: 'focus', target: 'nav-focus', kind: 'navigation', title: 'Next: Focus', description: 'Choose Focus in the left sidebar to continue.' },
+  { screen: 'focus', target: 'focus-start', kind: 'feature', title: 'Start a focus session', description: 'Choose a subject or task and session goal, then start the timer. Finish to save your actual study time.' },
+  { screen: 'focus', target: 'focus-history', kind: 'feature', title: 'Recent sessions', description: 'Review the focus time you have saved.' },
+  { screen: 'progress', target: 'nav-progress', kind: 'navigation', title: 'Next: Progress', description: 'Choose Progress in the left sidebar to continue.' },
+  { screen: 'progress', target: 'progress-score', kind: 'feature', title: 'Record an assessment', description: 'Save a score and course weight to update your grade estimate.' },
+  { screen: 'progress', target: 'progress-subjects', kind: 'feature', title: 'Progress by subject', description: 'Compare completion and study activity across your classes.' },
+  { screen: 'progress', target: 'progress-quizzes', kind: 'feature', title: 'Quiz history', description: 'Review recent results and topics you have practised.' },
+  { screen: 'progress', target: 'progress-trends', kind: 'feature', title: 'Topic practice trends', description: 'Use recent topic accuracy as a guide for what to revisit; it is not a grade or mastery measure.' },
+  { screen: 'progress', target: 'progress-focus-chart', kind: 'feature', title: 'Focus time', description: 'See saved focus minutes across the last seven days.' },
+  { screen: 'today', target: 'account-settings', kind: 'feature', title: 'Settings', description: 'Adjust appearance and reading preferences, manage Gemini, or sign out.' },
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
@@ -223,7 +243,7 @@ function PublicHome({ onGetStarted, onSignIn, onDemo, error, busy }: { onGetStar
   return <main className="public-home">
     <header className="public-nav"><a href="#top" className="public-brand"><span className="brand-mark"><Icon name="learn" size={21} /></span><span className="brand-name">study<span>line</span></span></a><nav aria-label="Page navigation"><button className="public-demo-link" onClick={onDemo} disabled={busy}>{busy ? 'Opening demo…' : 'Try demo · no sign-up'}</button><button className="button button-quiet" onClick={onSignIn}>Sign in</button></nav></header>
     <section className="public-hero" id="top"><div className="public-hero-copy"><p className="public-eyebrow">A CAMBRIDGE O LEVEL STUDY SPACE</p><h1>Make room for<br /><em>what you’re learning.</em></h1><p>Bring O Level subjects, exam dates, tasks, notes, focused study, and progress together—then take the next step at your own pace.</p>{error && <p className="public-error" role="alert">{error}</p>}<div className="public-actions"><button className="button button-primary" onClick={onGetStarted}>Build your study space <Icon name="arrow" size={17} /></button></div><div className="public-proof"><span>✳</span> One calm place for the work ahead</div></div><div className="public-desk" aria-label="A preview of a weekly study plan"><div className="desk-top"><span>YOUR WEEK, AT A GLANCE</span><span className="desk-spark">✳</span></div><div className="desk-date">A little progress adds up.</div><div className="desk-task"><span className="desk-check">✓</span><span><b>Review biology notes</b><small>Biology · 20 min</small></span></div><div className="desk-task"><span className="desk-check desk-check-empty"></span><span><b>Practice equations</b><small>Mathematics · 25 min</small></span></div><div className="desk-progress"><div><span>FOCUS THIS WEEK</span><b>2h 15m</b></div><div className="desk-progress-track"><i /></div></div><div className="desk-note">“Start with one thing.<br />The rest can wait.”</div></div></section>
-    <footer className="public-footer"><span>studyline · made for the work ahead</span><button onClick={onGetStarted}>Get started <Icon name="arrow" size={15} /></button></footer>
+    <footer className="public-footer"><span>studyline · made for the work ahead</span></footer>
   </main>;
 }
 
@@ -318,8 +338,9 @@ function AuthExperience({
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
   const [tutorialStep, setTutorialStep] = useState<number | null>(null);
-  const [tutorialTargetAcknowledged, setTutorialTargetAcknowledged] = useState(false);
-  const [tutorialTargetRect, setTutorialTargetRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const tutorialDriver = useRef<Driver | null>(null);
+  const tutorialStepIndexRef = useRef(0);
+  const tutorialStartTimer = useRef<number | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [initialAuthMode, setInitialAuthMode] = useState<AuthMode>('login');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -357,33 +378,8 @@ function App() {
   const homeTapCount = useRef(0);
   const homeTapTimeout = useRef<number | null>(null);
 
-  useLayoutEffect(() => {
-    if (tutorialStep === null) { setTutorialTargetRect(null); return; }
-    const step = tutorialSteps[tutorialStep];
-    if (tutorialStep === tutorialSteps.length - 1) {
-      const profileMenu = document.querySelector<HTMLDetailsElement>('.profile-menu');
-      if (profileMenu) profileMenu.open = true;
-    }
-    let target: HTMLElement | null = null;
-    const measure = () => {
-      target?.classList.remove('tutorial-target-active');
-      target = document.querySelector<HTMLElement>(`[data-tour-target="${step.target}"]`);
-      if (!target) { setTutorialTargetRect(null); return; }
-      target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'smooth' });
-      target.classList.add('tutorial-target-active');
-      const rect = target.getBoundingClientRect();
-      setTutorialTargetRect({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
-    };
-    const frame = window.requestAnimationFrame(measure);
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
-      target?.classList.remove('tutorial-target-active');
-    };
-  }, [tutorialStep, screen]);
+  useEffect(() => () => { tutorialDriver.current?.destroy(); }, []);
+
 
   const clearStudentWorkspace = useCallback(() => {
     setSubjects([]);
@@ -731,15 +727,94 @@ function App() {
   }
 
   const page = pageCopy[screen];
-  const startTutorial = () => { setScreen(tutorialSteps[0].screen); setTutorialTargetAcknowledged(false); setTutorialStep(0); };
-  const moveTutorial = (direction: -1 | 1) => {
-    if (tutorialStep === null) return;
-    const next = tutorialStep + direction;
-    if (next < 0) return;
-    if (next >= tutorialSteps.length) { setTutorialStep(null); return; }
-    setTutorialTargetAcknowledged(false);
-    setTutorialStep(next);
-    setScreen(tutorialSteps[next].screen);
+  const startTutorial = () => {
+    tutorialDriver.current?.destroy();
+    if (tutorialStartTimer.current !== null) window.clearTimeout(tutorialStartTimer.current);
+    tutorialStepIndexRef.current = 0;
+    setScreen(tutorialSteps[0].screen);
+    setTutorialStep(0);
+
+    const finishTour = (activeTour: Driver) => {
+      if (tutorialStartTimer.current !== null) window.clearTimeout(tutorialStartTimer.current);
+      tutorialStartTimer.current = null;
+      tutorialDriver.current = null;
+      setTutorialStep(null);
+      activeTour.destroy();
+    };
+    const goToTourStep = (index: number, activeTour: Driver) => {
+      if (index < 0 || index >= tutorialSteps.length) return;
+      const nextStep = tutorialSteps[index];
+      tutorialStepIndexRef.current = index;
+      setTutorialStep(index);
+      if (nextStep.kind === 'feature') setScreen(nextStep.screen);
+      if (index === tutorialSteps.length - 1) {
+        const profileMenu = document.querySelector<HTMLDetailsElement>('.profile-menu');
+        if (profileMenu) profileMenu.open = true;
+      }
+      window.setTimeout(() => {
+        if (tutorialDriver.current === activeTour) activeTour.moveTo(index);
+      }, 180);
+    };
+
+    const activeTour = driver({
+      animate: true,
+      duration: 600,
+      smoothScroll: true,
+      overlayColor: '#20251f',
+      overlayOpacity: .64,
+      stagePadding: 8,
+      stageRadius: 10,
+      allowScroll: true,
+      allowClose: true,
+      allowKeyboardControl: false,
+      showProgress: true,
+      progressText: '{{current}} of {{total}}',
+      nextBtnText: 'Next',
+      doneBtnText: 'Finish',
+      closeBtnLabel: 'Skip',
+      onPopoverRender: (popover) => { popover.closeButton.textContent = 'Skip'; },
+      onCloseClick: (_element: Element | undefined, _currentStep: DriveStep, { driver: tour }: HookOpts) => finishTour(tour),
+      onNextClick: (_element: Element | undefined, _currentStep: DriveStep, { driver: tour }: HookOpts) => {
+        const index = tutorialStepIndexRef.current;
+        if (tutorialSteps[index].kind === 'navigation') return;
+        const nextIndex = index + 1;
+        if (nextIndex >= tutorialSteps.length) finishTour(tour);
+        else goToTourStep(nextIndex, tour);
+      },
+      steps: tutorialSteps.map((step, index) => ({
+        element: `[data-tour-target="${step.target}"]`,
+        waitForElement: 1000,
+        popover: {
+          title: step.title,
+          description: step.description,
+          popoverClass: 'studyline-tour-popover',
+          showButtons: step.kind === 'feature' ? ['next', 'close'] : ['close'],
+          nextBtnText: 'Next',
+          doneBtnText: index === tutorialSteps.length - 1 ? 'Finish' : undefined,
+          closeBtnLabel: 'Skip',
+        },
+        onInteraction: (_element: Element | undefined, _currentStep: DriveStep, { event, region, driver: tour }: InteractionOpts) => {
+          if (region !== 'element' || event.type !== 'click') return;
+          if (step.kind === 'feature') {
+            event.preventDefault();
+            return false;
+          }
+          const nextIndex = index + 1;
+          if (nextIndex < tutorialSteps.length) goToTourStep(nextIndex, tour);
+          else finishTour(tour);
+          return false;
+        },
+      })),
+      onDestroyed: () => {
+        if (tutorialDriver.current === activeTour) tutorialDriver.current = null;
+        setTutorialStep(null);
+      },
+    });
+    tutorialDriver.current = activeTour;
+    tutorialStartTimer.current = window.setTimeout(() => {
+      tutorialStartTimer.current = null;
+      if (tutorialDriver.current === activeTour) activeTour.drive();
+    }, 100);
   };
   const activeTasks = tasks.filter((task) => task.status !== 'done');
   const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
@@ -759,18 +834,6 @@ function App() {
       className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''} ${dyslexiaFont ? 'access-dyslexia-font' : ''} ${tutorialStep !== null ? 'tutorial-active' : ''}`}
       data-theme={appearanceTheme}
       style={appearanceStyle}
-      onClickCapture={(event) => {
-        if (tutorialStep === null || (event.target as HTMLElement).closest('.tutorial-card')) return;
-        const clicked = (event.target as HTMLElement).closest<HTMLElement>('[data-tour-target]');
-        if (clicked?.dataset.tourTarget === tutorialSteps[tutorialStep].target) {
-          event.preventDefault();
-          event.stopPropagation();
-          setTutorialTargetAcknowledged(true);
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-      }}
     >
       <aside className="sidebar" aria-label="Main navigation">
         <button className="brand" type="button" onClick={handleHomeClick} aria-label="Studyline home">
@@ -783,6 +846,7 @@ function App() {
           {screens.map((item) => (
             <button
               className={`nav-item ${screen === item.id ? 'active' : ''}`}
+              data-tour-target={item.id !== 'today' ? `nav-${item.id}` : undefined}
               key={item.id}
               type="button"
               onClick={item.id === 'today' ? handleHomeClick : () => setScreen(item.id)}
@@ -883,48 +947,6 @@ function App() {
 
         <footer className="page-footer"><span>A notebook for the work in front of you.</span><span>Use class notes and your own judgment as the source of truth.</span></footer>
       </main>
-      {tutorialStep !== null && <div className="tutorial-overlay" aria-live="polite">
-        {tutorialTargetRect ? (() => {
-          const pad = 9;
-          const left = Math.max(0, tutorialTargetRect.left - pad);
-          const top = Math.max(0, tutorialTargetRect.top - pad);
-          const right = Math.min(window.innerWidth, tutorialTargetRect.left + tutorialTargetRect.width + pad);
-          const bottom = Math.min(window.innerHeight, tutorialTargetRect.top + tutorialTargetRect.height + pad);
-          return <>
-            <div className="tutorial-shade" style={{ top: 0, left: 0, width: '100vw', height: top }} />
-            <div className="tutorial-shade" style={{ top: bottom, left: 0, width: '100vw', height: `calc(100dvh - ${bottom}px)` }} />
-            <div className="tutorial-shade" style={{ top, left: 0, width: left, height: bottom - top }} />
-            <div className="tutorial-shade" style={{ top, left: right, width: `calc(100vw - ${right}px)`, height: bottom - top }} />
-          </>;
-        })() : <div className="tutorial-shade tutorial-shade-full" />}
-        <section className="tutorial-card" style={tutorialTargetRect ? (() => {
-          const viewportWidth = window.innerWidth;
-          const viewportHeight = window.innerHeight;
-          const cardHeight = Math.min(210, viewportHeight * .45);
-          const cardWidth = Math.min(320, viewportWidth - 24);
-          const roomBelow = viewportHeight - (tutorialTargetRect.top + tutorialTargetRect.height);
-          const suggestedTop = roomBelow >= cardHeight + 24
-            ? tutorialTargetRect.top + tutorialTargetRect.height + 14
-            : tutorialTargetRect.top >= cardHeight + 24
-              ? tutorialTargetRect.top - cardHeight - 14
-              : tutorialTargetRect.top > viewportHeight / 2 ? 12 : viewportHeight - cardHeight - 12;
-          const top = Math.max(12, Math.min(suggestedTop, viewportHeight - cardHeight - 12));
-          const left = tutorialTargetRect.left + tutorialTargetRect.width / 2 < viewportWidth / 2
-            ? Math.max(12, viewportWidth - cardWidth - 12)
-            : 12;
-          return { top, left, right: 'auto', bottom: 'auto', width: cardWidth };
-        })() : undefined} role="dialog" aria-modal="true" aria-label="Studyline feature tour" aria-describedby="tutorial-description">
-          <div className="tutorial-card-topline"><span className="tutorial-step-icon" aria-hidden="true">{tutorialStep + 1}</span><strong>{tutorialSteps[tutorialStep].title}</strong><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
-          <p className="tutorial-page-indicator">NOW ON · {tutorialStep === tutorialSteps.length - 1 ? 'Profile settings' : pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
-          <div className="tutorial-description-box"><p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p></div>
-          <div className="tutorial-card-footer">
-            <div className="tutorial-step-dots" aria-label={`Step ${tutorialStep + 1} of ${tutorialSteps.length}`}>
-              {tutorialSteps.map((step, index) => <span key={step.target} className={index === tutorialStep ? 'active' : ''} aria-current={index === tutorialStep ? 'step' : undefined} />)}
-            </div>
-            <div className="tutorial-footer-actions"><button type="button" className="tutorial-skip" onClick={() => setTutorialStep(null)}>Skip</button><button type="button" className="tutorial-next" onClick={() => moveTutorial(1)} disabled={tutorialStep > 0 && !tutorialTargetAcknowledged} title={tutorialStep > 0 && !tutorialTargetAcknowledged ? 'Click the highlighted control on this page first.' : undefined}>{tutorialStep === tutorialSteps.length - 1 ? 'Finish' : 'Next'} <span aria-hidden="true">›</span></button></div>
-          </div>
-        </section>
-      </div>}
       {marginNoteOpen && <div className="margin-note-toast" role="status" aria-live="polite">
         <span className="margin-note-label">FOUND IN THE MARGIN</span>
         <p>Take a breath, get a drink, then come back to one question.</p>
@@ -975,7 +997,7 @@ function TodayScreen({
         </article>)}</div>
       </section>}
       <div className="today-focus-stack">
-        <section className="panel tasks-panel">
+        <section data-tour-target="today-tasks" className="panel tasks-panel">
           <div className="section-heading"><h2>Up next</h2><button type="button" className="text-action" onClick={onGoToWork}>View all work <Icon name="arrow" size={15} /></button></div>
           {nextTasks.length === 0 ? <EmptyState title="You’re all caught up" copy="Add a task when there is something you want to remember." /> : <div className="task-list">{nextTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={() => onToggleTask(task)} compact />)}</div>}
         </section>
@@ -1065,7 +1087,7 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
         {availableSubjects.length === 0 && <p className="form-hint">Every subject in the CAIE O Level list is already in your workspace.</p>}
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
-      <section className="subject-grid" aria-label="Your subjects">
+      <section data-tour-target="subjects-list" className="subject-grid" aria-label="Your subjects">
         {subjects.length === 0 ? <div className="panel empty-grid"><EmptyState title="Your subjects will live here" copy="Add your first subject above to start connecting your study work." /></div> : subjects.map((subject) => {
           const subjectTasks = tasks.filter((task) => task.subjectId === subject.id);
           const openCount = subjectTasks.filter((task) => task.status !== 'done').length;
@@ -1212,7 +1234,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
         </form>
         {formError && <p className="form-error" role="alert">{formError}</p>}
       </section>
-      <section className="panel coaching-panel">
+      <section data-tour-target="work-coaching" className="panel coaching-panel">
         <div className="section-heading"><div><p className="panel-kicker">WEEKLY SCHEDULE</p><h2>Coaching times</h2></div><span className="section-count">{coachingSessions.length}</span></div>
         <p className="coaching-description">Add recurring weekly lessons or coaching. Study plans that overlap these times will be flagged, not blocked.</p>
         <form className="coaching-form" onSubmit={(event) => void submitCoaching(event)}>
@@ -1238,7 +1260,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
           ))}
         </div>
       </section>
-      <section className="panel school-panel">
+      <section data-tour-target="work-school" className="panel school-panel">
         <div className="section-heading"><div><p className="panel-kicker">SCHOOL WEEK</p><h2>School times</h2></div><span className="section-count">{schoolSessions.length}</span></div>
         <p className="school-description">Choose your school days and the time school ends. Warnings are based only on when a planned task ends. Only Sunday through Thursday can be selected.</p>
         <form className="school-form" onSubmit={(event) => void submitSchoolSchedule(event)}>
@@ -1280,7 +1302,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
           ))}
         </div>
       </section>
-      <section className="panel tasks-panel work-list-panel">
+      <section data-tour-target="work-list" className="panel tasks-panel work-list-panel">
         <div className="section-heading work-list-heading"><div><p className="panel-kicker">YOUR WORK</p><h2>{filterSubject === 'all' ? 'All tasks' : subjects.find((subject) => subject.id === filterSubject)?.name || 'Subject tasks'}</h2></div>
           <label className="field filter-field"><span className="sr-only">Filter by subject</span><select aria-label="Filter tasks by subject" value={filterSubject} onChange={(event) => onFilterSubject(event.target.value)}><option value="all">All subjects</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
         </div>
@@ -1342,7 +1364,7 @@ function FocusScreen({ subjects, tasks, sessions, activeFocus, elapsedSeconds, o
             <p className="focus-help">The timer keeps running as you move around the app. Your time is only recorded if you finish and save it.</p>
           </div>}
         </section>
-        <section className="panel focus-history-panel"><div className="section-heading"><div><p className="panel-kicker">RECENT SESSIONS</p><h2>Time you’ve logged</h2></div><span className="section-count">{sessions.length}</span></div>
+        <section data-tour-target="focus-history" className="panel focus-history-panel"><div className="section-heading"><div><p className="panel-kicker">RECENT SESSIONS</p><h2>Time you’ve logged</h2></div><span className="section-count">{sessions.length}</span></div>
           {sessions.length === 0 ? <EmptyState title="No focus time yet" copy="Start a session and save it to build your seven-day study chart." /> : <div className="focus-history-list">{sessions.slice(0, 5).map((session) => <article className="focus-history-row" key={session.id}><span className="focus-history-icon"><Icon name="clock" size={16} /></span><div><strong>{session.taskTitle || session.subjectName || 'Independent study'}</strong><span>{formatDate(session.startedAt, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTimestampTime(session.startedAt)}</span></div><b>{formatDuration(session.minutesStudied)}</b></article>)}</div>}
         </section>
       </div>
@@ -1584,7 +1606,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
         <div className="learning-grid">
           <section className="panel notes-panel">
             <div className="section-heading"><div><p className="panel-kicker">REVIEW MATERIAL</p><h2>{flashcardMode ? `Flashcards for ${selected.name}` : `Notes for ${selected.name}`}</h2></div><div className="note-panel-actions">
-              <button className="button button-soft button-small" type="button" onClick={() => { setFlashcardMode((mode) => !mode); setFlashcardFlipped(false); }} disabled={!currentNotes.length}>{flashcardMode ? 'Read notes' : `Study flashcards (${currentNotes.length})`}</button>
+              <button data-tour-target="learn-flashcards" className="button button-soft button-small" type="button" onClick={() => { setFlashcardMode((mode) => !mode); setFlashcardFlipped(false); }} disabled={!currentNotes.length}>{flashcardMode ? 'Read notes' : `Study flashcards (${currentNotes.length})`}</button>
               {!flashcardMode && <button data-tour-target="learn-add-note" className="button button-soft button-small" type="button" onClick={() => setShowNoteForm((value) => !value)}><Icon name="plus" size={15} /> Add note</button>}
             </div></div>
             {showNoteForm && !flashcardMode && <form className="note-form" onSubmit={(event) => void submitNote(event)}>
@@ -1610,7 +1632,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
               </div>
             </div> : !flashcardMode && currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : !flashcardMode && <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
           </section>
-          <section className="panel quiz-panel">
+          <section data-tour-target="learn-practice" className="panel quiz-panel">
             <div className="panel-heading"><div className="quiz-mark"><Icon name="book" size={20} /></div><div><p className="panel-kicker">PRACTICE BUILDER · RULE-BASED</p><h2>Make a practice set</h2></div></div>
             <p className="panel-description">Enter a topic, or let the practice helper use your latest missed topic to pick from the team-checked question bank.</p>
             <div className="practice-controls">
@@ -1864,7 +1886,7 @@ function ProgressScreen({ progress, attempts, subjects, grades, focusSessions, o
       </section>
       <GradeTrackerPanel subjects={subjects} grades={grades} onCreateGrade={onCreateGrade} onDeleteGrade={onDeleteGrade} onGetGradeSummary={onGetGradeSummary} />
       <div className="dashboard-grid progress-grid">
-        <section className="panel subject-progress-panel"><div className="section-heading"><div><p className="panel-kicker">BY SUBJECT</p><h2>Study overview</h2></div></div>
+        <section data-tour-target="progress-subjects" className="panel subject-progress-panel"><div className="section-heading"><div><p className="panel-kicker">BY SUBJECT</p><h2>Study overview</h2></div></div>
           {!progress?.subjects.length ? <EmptyState title="Progress will build here" copy="Finish a task or save a quiz result to see your study overview." /> : <div className="subject-progress-list">{progress.subjects.map((item) => {
             const goal = subjects.find((subject) => subject.id === item.id)?.weeklyGoalMinutes ?? 0;
             const studied = focusBySubject.get(item.id) ?? 0;
@@ -1876,11 +1898,11 @@ function ProgressScreen({ progress, attempts, subjects, grades, focusSessions, o
             </article>;
           })}</div>}
         </section>
-        <section className="panel recent-panel"><div className="section-heading"><div><p className="panel-kicker">PRACTICE HISTORY</p><h2>Recent quizzes</h2></div></div>
+        <section data-tour-target="progress-quizzes" className="panel recent-panel"><div className="section-heading"><div><p className="panel-kicker">PRACTICE HISTORY</p><h2>Recent quizzes</h2></div></div>
           {latestAttempts.length === 0 ? <EmptyState title="No saved quizzes yet" copy="Try a quick check in Notes & practice to start your history." /> : <div className="recent-list">{latestAttempts.map((attempt) => <article className="recent-row" key={attempt.id}><div className="recent-score-icon"><Icon name="learn" size={17} /></div><div><strong>{attempt.topic || 'Quick practice'}</strong><span>{subjects.find((subject) => subject.id === attempt.subjectId)?.name || 'Subject'} · {formatDate(attempt.createdAt, { month: 'short', day: 'numeric' })}</span></div><b>{attempt.score}/{attempt.totalQuestions}</b></article>)}</div>}
         </section>
       </div>
-      <section className="panel topic-practice-panel">
+      <section data-tour-target="progress-trends" className="panel topic-practice-panel">
         <div className="section-heading"><div><p className="panel-kicker">LEARNING SIGNALS</p><h2>Topic practice trends</h2><p className="panel-description">Recent quiz accuracy by topic can point to what to revisit. It is a learning aid, not a grade or a full measure of mastery.</p></div></div>
         {topicPractice.length === 0 ? <EmptyState title="Topic trends will build here" copy="Save a quiz result with its topic to see where practice is paying off." /> : <div className="topic-practice-list">{topicPractice.map((item) => {
           const status = item.accuracy < 60 ? 'Review soon' : item.accuracy < 85 ? 'Building' : 'Strong recall';
@@ -1891,7 +1913,7 @@ function ProgressScreen({ progress, attempts, subjects, grades, focusSessions, o
           </article>;
         })}</div>}
       </section>
-      <section className="panel study-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus minutes · last 7 days</h2></div></div>
+      <section data-tour-target="progress-focus-chart" className="panel study-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus minutes · last 7 days</h2></div></div>
         {weeklyFocusMinutes === 0 ? <EmptyState title="No focus time logged in the last seven days" copy="Use Focus mode to track a real study session; your chart will update here." /> : <StudyHabitChart week={progress?.focus.week ?? []} />}
       </section>
       <p className="projection-note"><Icon name="chart" size={16} /> These numbers come from the work saved in your account. Estimates are not grades or predictions.</p>

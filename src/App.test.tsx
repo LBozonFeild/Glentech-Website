@@ -177,17 +177,27 @@ describe('Studyline user journeys', () => {
     await renderApp();
 
     await user.click(screen.getByRole('button', { name: 'Take a feature tour' }));
-    expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Find a next step/ }));
+    expect(await screen.findByRole('dialog', { name: 'Up next' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Skip' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('dialog', { name: 'Find a next step' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('dialog', { name: 'Next: Subjects' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Today at the desk' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Next' }));
-    expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Subjects' }));
     expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Add subject' }));
-    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(await screen.findByRole('dialog', { name: 'Add a subject' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('dialog', { name: 'Your subjects' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('dialog', { name: 'Next: My work' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'My work' }));
     expect(screen.getByRole('heading', { name: 'My work' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Add a task' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('surfaces upcoming O Level exams on Today with a direct review action', async () => {
