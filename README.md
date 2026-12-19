@@ -1,5 +1,9 @@
 # Studyline
 
+**Team Apple Juice**
+
+Arena and ChatGPT were used as AI tools during the creation of Studyline, including for coding assistance, documentation, and troubleshooting. The team reviewed and tested the project.
+
 Studyline is a local-first study planner for Cambridge O Level students. It brings subject work, deadlines, weekly commitments, notes, practice, grades, focus sessions, progress, and optional AI study support together in one private student workspace.
 
 ## Get started
@@ -33,6 +37,20 @@ Or choose **Create account** to make a separate local workspace. Do not store pe
 ## Timing inputs
 
 Enter times using the browser's time picker in **hours and minutes** (for example, `16:30`). Seconds are not needed. Times are saved in 24-hour `HH:mm` format.
+
+## Hackathon project questions
+
+1. **Who is your student, and what do they struggle with?** Our student is a Cambridge O Level student managing homework, tests, and exam dates across several subjects. Work and notes can be scattered, deadlines are easy to miss, and it can be hard to decide what to study next. Studyline brings tasks and study materials together in one place.
+
+2. **How do the parts of your study space work together?** The student adds subjects, exam dates, tasks, notes, and weekly commitments. They can plan work around those commitments, study from notes with flashcards or quizzes, and log focus sessions. Progress brings together saved tasks, quiz results, grades, and focus time. Study Helper uses open work and recent practice to suggest a next step.
+
+3. **What does your AI feature do, and how does it decide?** Studyline combines rule-based study guidance with optional Gemini features. The rule-based helper uses open tasks, due dates, priorities, available study time, recent quiz results, and schedule conflicts to make an explainable, time-bounded plan. When a student explicitly requests a Gemini feature—such as explaining a saved note or generating practice questions from notes—only the selected study material and relevant context are sent to Gemini for a response.
+
+4. **What are the limits of your AI? When could it be wrong?** Gemini can misunderstand a note, miss class context, or give incorrect answers. Generated questions and explanations should be checked against class materials. Gemini features need a valid API key, an internet connection, and service availability. Rule-based plans are suggestions based on student-entered information, not guarantees or predictions. The reviewed quiz bank currently covers selected Mathematics and Biology topics, not every O Level subject.
+
+5. **What did AI tools help you build, and what did your team do yourselves?** Arena and ChatGPT assisted with coding, feature integration, troubleshooting, documentation, and tests. Team Apple Juice chose the project direction and features, reviewed the AI-assisted work, and tested the application. Team members should be credited for their specific contributions in the final submission.
+
+6. **What would you add with one more week?** We would expand the reviewed question bank to more O Level subjects, test the app with more students, and improve study planning based on their feedback. We would also strengthen reliability and data storage before using the app beyond a local demo.
 
 ## Optional Gemini features
 
