@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { api } from './api';
@@ -171,13 +171,47 @@ beforeEach(() => {
   setApiDefaults();
 });
 
-describe('StudySpace user journeys', () => {
+describe('Studyline user journeys', () => {
+  it('guides students through the product features from the profile menu', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    await user.click(screen.getByRole('button', { name: 'Take a feature tour' }));
+    expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Find a next step/ }));
+    expect(screen.getByRole('heading', { name: 'Today at the desk' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Add subject' }));
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('heading', { name: 'My work' })).toBeTruthy();
+  });
+
+  it('surfaces upcoming O Level exams on Today with a direct review action', async () => {
+    const user = userEvent.setup();
+    const exam = new Date();
+    exam.setDate(exam.getDate() + 4);
+    const examDate = `${exam.getFullYear()}-${String(exam.getMonth() + 1).padStart(2, '0')}-${String(exam.getDate()).padStart(2, '0')}`;
+    vi.mocked(api.subjects).mockResolvedValue([{ ...subjects[0], examDate }, subjects[1]]);
+    await renderApp();
+
+    const countdown = screen.getByRole('region', { name: 'Upcoming exams' });
+    expect(within(countdown).getByText('Mathematics (Syllabus D)')).toBeTruthy();
+    expect(within(countdown).getByText('4 days')).toBeTruthy();
+    expect(within(countdown).getByText(/1 open task · latest quiz 60%/i)).toBeTruthy();
+    await user.click(within(countdown).getByRole('button', { name: 'Review' }));
+    expect(await screen.findByRole('heading', { name: 'Notes for Mathematics (Syllabus D)' })).toBeTruthy();
+  });
+
   it('keeps the margin note hidden until a home control is tapped repeatedly', async () => {
     const user = userEvent.setup();
     await renderApp();
 
     expect(screen.queryByText('FOUND IN THE MARGIN')).toBeNull();
-    const brand = screen.getByRole('button', { name: 'StudySpace home' });
+    const brand = screen.getByRole('button', { name: 'Studyline home' });
     for (let tap = 0; tap < 5; tap += 1) await user.click(brand);
 
     expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();
@@ -198,14 +232,30 @@ describe('StudySpace user journeys', () => {
     expect(document.querySelectorAll('.today-focus-stack > .panel')).toHaveLength(2);
   });
 
+  it('shows a public landing page without personal details and offers demo sign-in beside login', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.currentUser).mockResolvedValue({ user: null });
+    vi.mocked(api.login).mockResolvedValue({ user: authUser, expiresAt: '2027-01-13T00:00:00.000Z' });
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Make room for/i })).toBeTruthy();
+    expect(screen.queryByText(/about me|note from me|what you’re studying/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try demo · no sign-up' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Try demo · no sign-up' }));
+    expect(await screen.findByRole('heading', { name: 'Today at the desk' })).toBeTruthy();
+    expect(api.login).toHaveBeenCalledWith({ handle: 'studyspace_demo', password: 'StudySpaceDemo2026!', rememberMe: false });
+  });
+
   it('registers an account with a remembered session, then lets the student sign out', async () => {
     const user = userEvent.setup();
     vi.mocked(api.currentUser).mockResolvedValue({ user: null });
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Make room for/i })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Today at the desk' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Create an account' }));
+    await user.click(screen.getByRole('button', { name: 'Build your study space' }));
+    expect(await screen.findByRole('heading', { name: 'A fresh start.' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'A fresh start.' })).toBeTruthy();
     await user.type(screen.getByLabelText('Handle / username'), 'ari_student');
     await user.type(screen.getByLabelText('Password'), 'A secure passphrase 2026');
@@ -230,7 +280,7 @@ describe('StudySpace user journeys', () => {
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(api.logout).toHaveBeenCalledOnce();
-    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Make room for/i })).toBeTruthy();
   });
 
   it('returns to sign-in and clears private workspace data after a session expires', async () => {
@@ -277,12 +327,33 @@ describe('StudySpace user journeys', () => {
     await waitFor(() => expect(window.localStorage.getItem('studyspace-accent')).toBeNull());
   });
 
+  it('supports dark mode and a persistent dyslexia-friendly font preference', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const app = document.querySelector('.app-shell') as HTMLDivElement;
+    await user.click(screen.getByText('Settings'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'dark');
+    await user.click(screen.getByLabelText('Dyslexia-friendly font (OpenDyslexic)'));
+
+    expect(app.getAttribute('data-theme')).toBe('dark');
+    expect(app.classList.contains('access-dyslexia-font')).toBe(true);
+    await waitFor(() => {
+      expect(window.localStorage.getItem('studyspace-theme')).toBe('dark');
+      expect(window.localStorage.getItem('studyspace-dyslexia-font')).toBe('true');
+    });
+  });
+
   it('uses the selected time, subject, and saved Gemini key for a connected study suggestion', async () => {
     window.localStorage.setItem('studyspace-gemini-api-key', 'AIza-example-key');
     vi.mocked(api.studyPlan).mockResolvedValueOnce({
       kind: 'recommendation', task, suggestedMinutes: 25, practiceTopic: 'Equivalent fractions',
       aiGuidance: 'Review equations, then practise equivalent fractions.', aiProvider: 'gemini',
       rationale: ['This task fits your available time.'], message: 'Try this next.',
+      planItems: [
+        { task, minutes: 25 },
+        { task: { ...task, id: 'task-biology-review', subjectId: 'subject-biology', subjectName: 'Biology', title: 'Review cell structures' }, minutes: 20 },
+      ],
+      totalPlannedMinutes: 45,
       disclaimer: 'This suggestion follows a few simple rules, not a prediction.',
     });
     const user = userEvent.setup();
@@ -296,6 +367,7 @@ describe('StudySpace user journeys', () => {
     expect(screen.getByText('Equivalent fractions')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Practice Equivalent fractions' })).toBeTruthy();
     expect(screen.getByText(/Review equations, then practise equivalent fractions/i)).toBeTruthy();
+    expect(screen.getByText('Session plan · 45 minutes')).toBeTruthy();
     expect(api.studyPlan).toHaveBeenCalledWith({ availableMinutes: 45, subjectId: 'subject-biology', geminiApiKey: 'AIza-example-key' });
 
     await user.click(screen.getByText('Settings'));
@@ -344,17 +416,20 @@ describe('StudySpace user journeys', () => {
     expect(screen.getByRole('option', { name: 'Mathematics - Additional · 4037' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Physical Science/ })).toBeNull();
 
-    const history: Subject = { id: 'subject-history', name: 'History', color: '#a16443', examDate: null, weeklyGoalMinutes: 0, archived: 0 };
+    const history: Subject = { id: 'subject-history', name: 'History', color: '#a16443', examDate: '2027-01-20', weeklyGoalMinutes: 120, archived: 0 };
     vi.mocked(api.createSubject).mockImplementation(async () => {
       vi.mocked(api.subjects).mockResolvedValue([...subjects, history]);
       return history;
     });
     await user.selectOptions(subjectPicker, 'History');
+    await user.type(screen.getByLabelText(/Next exam/), '2027-01-20');
+    await user.clear(screen.getByLabelText(/Weekly study goal/));
+    await user.type(screen.getByLabelText(/Weekly study goal/), '120');
     await user.click(screen.getByRole('button', { name: 'Add subject' }));
 
     expect(await screen.findByText('History added to your subjects.')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
-    expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#35614d' });
+    expect(api.createSubject).toHaveBeenCalledWith({ name: 'History', color: '#35614d', examDate: '2027-01-20', weeklyGoalMinutes: 120 });
   });
 
   it('shows weighted grades and saves a new assessment from the Grade Tracker', async () => {
@@ -363,6 +438,10 @@ describe('StudySpace user journeys', () => {
     await user.click(screen.getByRole('button', { name: 'Progress' }));
 
     expect(await screen.findByRole('heading', { name: 'Current grades & what-if estimates' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Fractions recent quiz accuracy' }).getAttribute('aria-valuenow')).toBe('60');
+    expect(screen.getByText(/Revisit: Equivalent fractions/)).toBeTruthy();
+    expect(screen.getByText('25 / 180 min')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Mathematics (Syllabus D) weekly study goal' }).getAttribute('aria-valuenow')).toBe('25');
     expect(screen.getByText('79.6%')).toBeTruthy();
     expect(screen.getByText(/80.4%/)).toBeTruthy();
     expect(screen.getByRole('table').textContent).toContain('25');
@@ -392,6 +471,20 @@ describe('StudySpace user journeys', () => {
       subjectId: 'subject-math', title: 'Unit test', score: 91, weight: 10, assessmentDate: null,
     });
     expect(await screen.findByText('Unit test')).toBeTruthy();
+  });
+
+  it('turns saved subject notes into recall-and-reveal flashcards', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByRole('button', { name: 'Learn' }));
+    await user.click(await screen.findByRole('button', { name: 'Study flashcards (1)' }));
+
+    expect(screen.getByText('What do you remember about Equations?')).toBeTruthy();
+    expect(screen.getByText(/Card 1 of 1/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Show answer' }));
+    expect(screen.getByText('Undo operations in reverse order.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Got it · next' }));
+    expect(screen.getByText(/1 reviewed this session/)).toBeTruthy();
   });
 
   it('uses the latest missed topic to build reviewed practice and saves the answer', async () => {

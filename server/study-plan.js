@@ -115,6 +115,26 @@ export function recommendStudyPlan({ tasks = [], quizAttempts = [], availableMin
 
   const chosen = ranked[0];
   const task = chosen.task;
+  let remainingMinutes = minutes;
+  const planItems = [];
+  for (const candidate of ranked) {
+    if (planItems.length >= 3 || remainingMinutes < 5) break;
+    const plannedMinutes = Math.min(candidate.estimate, remainingMinutes);
+    planItems.push({
+      task: {
+        id: candidate.task.id,
+        title: candidate.task.title,
+        subjectId: candidate.task.subjectId,
+        subjectName: candidate.task.subjectName || 'Study task',
+        subjectColor: candidate.task.subjectColor || '#35614d',
+        dueAt: candidate.task.dueAt || null,
+        priority: candidate.task.priority || 'medium',
+        estimatedMinutes: candidate.estimate,
+      },
+      minutes: plannedMinutes,
+    });
+    remainingMinutes -= plannedMinutes;
+  }
   return {
     kind: 'recommendation',
     task: {
@@ -128,6 +148,8 @@ export function recommendStudyPlan({ tasks = [], quizAttempts = [], availableMin
       estimatedMinutes: chosen.estimate,
     },
     suggestedMinutes: Math.min(minutes, chosen.estimate),
+    planItems,
+    totalPlannedMinutes: minutes - remainingMinutes,
     practiceTopic: chosen.attempt
       ? String(chosen.attempt.missedTopics || '').split(',').map((topic) => topic.trim()).find(Boolean) || chosen.attempt.topic?.trim() || null
       : null,

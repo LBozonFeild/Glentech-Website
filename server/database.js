@@ -84,6 +84,68 @@ export function seedDemoData(db, userId = null) {
   `).run(recordId('coaching_sessions', 'coaching-math-monday'), userId, mathId, 'Math coaching', 1, 16 * 60, 17 * 60 + 30);
 }
 
+export function seedDemoAccountExtras(db, userId) {
+  for (const unwantedName of ['English Language', 'Bangladesh Studies']) {
+    db.prepare('DELETE FROM subjects WHERE user_id = ? AND name = ?').run(userId, unwantedName);
+  }
+
+  const getOrCreateSubject = (name, color, examOffset, goal) => {
+    const existing = db.prepare('SELECT id FROM subjects WHERE user_id = ? AND name = ?').get(userId, name);
+    if (existing) return existing.id;
+    const id = `demo-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    db.prepare(`INSERT OR IGNORE INTO subjects (id, user_id, name, color, exam_date, weekly_goal_minutes)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(id, userId, name, color, dateOffset(examOffset).slice(0, 10), goal);
+    return db.prepare('SELECT id FROM subjects WHERE user_id = ? AND name = ?').get(userId, name).id;
+  };
+  const chemistryId = getOrCreateSubject('Chemistry', '#c9825c', 18, 150);
+  const physicsId = getOrCreateSubject('Physics', '#6d82b7', 24, 120);
+  const computerScienceId = getOrCreateSubject('Computer Science', '#617d9a', 26, 150);
+  const economicsId = getOrCreateSubject('Economics', '#ad8650', 34, 90);
+  const mathId = db.prepare('SELECT id FROM subjects WHERE user_id = ? AND name LIKE ?').get(userId, 'Mathematics%')?.id;
+  const biologyId = db.prepare('SELECT id FROM subjects WHERE user_id = ? AND name = ?').get(userId, 'Biology')?.id;
+
+  const tasks = [
+    ['demo-task-chemistry-bonding', chemistryId, 'Draw ionic bonding diagrams', 'revision', dateOffset(3), 'high', 30, 'todo', 'Show electron transfer clearly and label each ion.'],
+    ['demo-task-chemistry-acids', chemistryId, 'Practise acid and alkali equations', 'homework', dateOffset(7), 'medium', 25, 'todo', 'Balance each equation and check the state symbols.'],
+    ['demo-task-physics-circuits', physicsId, 'Review series and parallel circuits', 'revision', dateOffset(5), 'medium', 30, 'todo', 'Compare current, potential difference, and resistance.'],
+    ['demo-task-computing-binary', computerScienceId, 'Convert between binary and denary', 'revision', dateOffset(8), 'high', 20, 'todo', 'Show each place-value step in your working.'],
+    ['demo-task-economics-demand', economicsId, 'Explain a shift in demand', 'homework', dateOffset(11), 'low', 20, 'todo', 'Use a labelled diagram and a real-world example.'],
+    ['demo-task-biology-photosynthesis', biologyId, 'Summarise photosynthesis factors', 'revision', dateOffset(1), 'low', 20, 'todo', 'Include light intensity, carbon dioxide, and temperature.'],
+    ['demo-task-math-ratio', mathId, 'Complete ratio warm-up', 'revision', dateOffset(-2), 'medium', 15, 'done', 'Convert each ratio to its simplest form.'],
+  ];
+  const insertTask = db.prepare(`INSERT OR IGNORE INTO tasks
+    (id, subject_id, title, type, due_at, priority, estimated_minutes, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const task of tasks) if (task[1]) insertTask.run(...task);
+
+  const notes = [
+    ['demo-note-chemistry-bonding', chemistryId, 'Ionic bonding quick recap', 'Ionic bonding forms when electrons transfer from one atom to another. The resulting positive and negative ions attract in a giant lattice. Explain the electron transfer and the electrostatic attraction.', 'chemistry,bonding'],
+    ['demo-note-physics-circuits', physicsId, 'Circuit rules', 'In a series circuit, current is the same at each point and potential difference is shared. In a parallel circuit, each branch has the same potential difference and the current splits between branches.', 'physics,electricity'],
+  ];
+  const insertNote = db.prepare('INSERT OR IGNORE INTO notes (id, subject_id, title, body, tags) VALUES (?, ?, ?, ?, ?)');
+  for (const note of notes) insertNote.run(...note);
+
+  const attempts = [
+    ['demo-quiz-chemistry-bonding', chemistryId, 'Ionic bonding', 6, 8, 'Dot-and-cross diagrams', dateOffset(-1, 15)],
+    ['demo-quiz-physics-circuits', physicsId, 'Electric circuits', 5, 7, 'Potential difference in parallel circuits', dateOffset(-3, 15)],
+  ];
+  const insertAttempt = db.prepare('INSERT OR IGNORE INTO quiz_attempts (id, subject_id, topic, score, total_questions, missed_topics, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const attempt of attempts) insertAttempt.run(...attempt);
+
+  const grades = [
+    ['demo-grade-chemistry-bonding', chemistryId, 'Bonding quiz', 81, 20, dateOffset(-3).slice(0, 10)],
+    ['demo-grade-chemistry-equations', chemistryId, 'Equation practice', 74, 25, dateOffset(-1).slice(0, 10)],
+    ['demo-grade-physics-circuits', physicsId, 'Circuits checkpoint', 79, 30, dateOffset(-5).slice(0, 10)],
+    ['demo-grade-biology-cells', biologyId, 'Cell structures review', 92, 20, dateOffset(-1).slice(0, 10)],
+  ];
+  const insertGrade = db.prepare('INSERT OR IGNORE INTO grade_items (id, subject_id, title, score, weight, assessment_date) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const grade of grades) if (grade[1]) insertGrade.run(...grade);
+
+  db.prepare(`INSERT OR IGNORE INTO coaching_sessions
+    (id, user_id, subject_id, title, day_of_week, start_minute, end_minute)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run('demo-coaching-chemistry-thursday', userId, chemistryId, 'Chemistry coaching', 4, 15 * 60, 16 * 60);
+}
+
 function migrateGradeSamples(db) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   if (version >= 1) return;

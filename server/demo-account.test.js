@@ -29,12 +29,12 @@ test('seeds an idempotent demo account with its own sample workspace when enable
       grades: db.prepare('SELECT COUNT(*) AS count FROM grade_items g JOIN subjects s ON s.id = g.subject_id WHERE s.user_id = ?').get(user.id).count,
       coaching: db.prepare('SELECT COUNT(*) AS count FROM coaching_sessions WHERE user_id = ?').get(user.id).count,
     };
-    assert.deepEqual(counts, { subjects: 2, tasks: 3, notes: 2, quizAttempts: 2, grades: 3, coaching: 1 });
+    assert.deepEqual(counts, { subjects: 6, tasks: 10, notes: 4, quizAttempts: 4, grades: 7, coaching: 2 });
 
     const repeated = await ensureDemoAccount(db);
     assert.deepEqual(repeated, created);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM users WHERE handle = ?').get(DEMO_ACCOUNT_HANDLE).count, 1);
-    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(user.id).count, 2);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(user.id).count, 6);
   } finally {
     db.close();
     restoreEnvironment('ENABLE_DEMO_ACCOUNT', previous);
@@ -57,7 +57,7 @@ test('seeds the demo account for Vercel production deployments by default', asyn
   try {
     const account = await ensureDemoAccount(db);
     assert.equal(account.handle, DEMO_ACCOUNT_HANDLE);
-    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(account.id).count, 2);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM subjects WHERE user_id = ?').get(account.id).count, 6);
   } finally {
     db.close();
     restoreEnvironment('ENABLE_DEMO_ACCOUNT', previous.enable);

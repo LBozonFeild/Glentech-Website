@@ -23,6 +23,22 @@ test('selects a task that fits the available study window', () => {
   assert.match(shortWindow.rationale.join(' '), /15-minute/i);
 });
 
+test('builds a short session plan from several open tasks within the time budget', () => {
+  const tasks = [
+    task({ id: 'a', title: 'Review equations', estimatedMinutes: 15 }),
+    task({ id: 'b', title: 'Practise fractions', estimatedMinutes: 15 }),
+    task({ id: 'c', title: 'Check algebra notes', estimatedMinutes: 15 }),
+    task({ id: 'done', title: 'Already finished', estimatedMinutes: 15, status: 'done' }),
+  ];
+  const result = recommendStudyPlan({ tasks, quizAttempts: [], availableMinutes: 40, now });
+
+  assert.equal(result.kind, 'recommendation');
+  assert.equal(result.planItems.length, 3);
+  assert.equal(result.totalPlannedMinutes, 40);
+  assert.deepEqual(result.planItems.map((item) => item.minutes), [15, 15, 10]);
+  assert.equal(result.planItems.some((item) => item.task.id === 'done'), false);
+});
+
 test('uses recent weak quiz performance as a ranking signal and explains it', () => {
   const tasks = [
     task({ id: 'math-review', title: 'Review fractions', subjectId: 'math', subjectName: 'Mathematics (Syllabus D)', dueInDays: 3, estimatedMinutes: 20 }),

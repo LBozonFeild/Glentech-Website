@@ -13,7 +13,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     if (process.env.NODE_ENV !== 'production') {
-      console.error('StudySpace crashed:', error, info.componentStack);
+      console.error('Studyline crashed:', error, info.componentStack);
     }
   }
 
@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
           <h1>Something interrupted your study space</h1>
           <p>An unexpected error stopped this screen from loading. Your saved study records are safe — reloading should bring you right back.</p>
           <button type="button" className="button button-primary" onClick={this.handleReload}>
-            Reload StudySpace
+            Reload Studyline
           </button>
           {process.env.NODE_ENV !== 'production' && this.state.error.message && (
             <p className="error-page-detail">{this.state.error.message}</p>

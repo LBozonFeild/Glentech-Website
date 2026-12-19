@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
@@ -6,7 +6,7 @@ import type { CoachingSession, FocusSession, GeneratedPracticeSet, GradeItem, Gr
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
 type AuthMode = 'login' | 'register';
-type AppearanceTheme = 'paper' | 'bluegraph' | 'rosewood';
+type AppearanceTheme = 'paper' | 'bluegraph' | 'rosewood' | 'dark';
 interface ActiveFocusTimer { startedAt: string; subjectId: string | null; taskId: string | null; goalMinutes: number; token: string }
 
 const caieOLevelSubjects = caieSubjectCatalog.subjects;
@@ -15,6 +15,7 @@ const appearanceThemes: Array<{ id: AppearanceTheme; label: string; accent: stri
   { id: 'paper', label: 'Paper & Ink', accent: '#35614d' },
   { id: 'bluegraph', label: 'Blue Graph', accent: '#315e7b' },
   { id: 'rosewood', label: 'Rosewood', accent: '#8f4f3a' },
+  { id: 'dark', label: 'Dark mode', accent: '#87b7a1' },
 ];
 
 const schoolWeekdays = [
@@ -33,6 +34,16 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
   { id: 'learn', label: 'Learn', icon: 'learn' },
   { id: 'focus', label: 'Focus', icon: 'clock' },
   { id: 'progress', label: 'Progress', icon: 'chart' },
+];
+
+const tutorialSteps: Array<{ screen: Screen; target: string; title: string; description: string }> = [
+  { screen: 'today', target: 'today-plan', title: 'Your daily home', description: 'Click “Find a next step” to get a study suggestion based on your available time, open work, and quiz history.' },
+  { screen: 'subjects', target: 'subjects-add', title: 'Keep subjects organised', description: 'Click “Add subject” to add a CAIE O Level class with its exam date, weekly goal, and color.' },
+  { screen: 'work', target: 'work-add', title: 'Plan your work and week', description: 'Click “Add to my work” to save a task with its subject, deadline, priority, and estimated time. Coaching and school times help flag conflicts.' },
+  { screen: 'learn', target: 'learn-add-note', title: 'Notes and practice', description: 'Click “Add note” to save revision material. Use flashcards and quizzes to practise; Gemini study help is optional in Settings.' },
+  { screen: 'focus', target: 'focus-start', title: 'Focus sessions', description: 'Click “Start focus timer” to track a session for the selected subject or task, then save the time you studied.' },
+  { screen: 'progress', target: 'progress-score', title: 'Track your progress', description: 'Click “Save score” to add an assessment. Study time, quiz history, and weighted grades are tracked here.' },
+  { screen: 'today', target: 'account-settings', title: 'Make Studyline yours', description: 'Click “Settings” to change the theme, accent, and reading preferences, manage Gemini, or sign out.' },
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
@@ -65,6 +76,17 @@ function formatDate(value: string | null, options: Intl.DateTimeFormatOptions = 
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Date not set';
   return new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+function daysUntilDate(value: string | null): number | null {
+  if (!value) return null;
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day) return null;
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const examUtc = Date.UTC(year, month - 1, day);
+  const days = Math.round((examUtc - todayUtc) / 86_400_000);
+  return days >= 0 ? days : null;
 }
 
 function formatPlannedDate(value: string) {
@@ -197,16 +219,28 @@ function readActiveFocusTimer(userId: string): ActiveFocusTimer | null {
   } catch { return null; }
 }
 
+function PublicHome({ onGetStarted, onSignIn, onDemo, error, busy }: { onGetStarted: () => void; onSignIn: () => void; onDemo: () => void; error: string; busy: boolean }) {
+  return <main className="public-home">
+    <header className="public-nav"><a href="#top" className="public-brand"><span className="brand-mark"><Icon name="learn" size={21} /></span><span className="brand-name">study<span>line</span></span></a><nav aria-label="Page navigation"><button className="public-demo-link" onClick={onDemo} disabled={busy}>{busy ? 'Opening demo…' : 'Try demo · no sign-up'}</button><button className="button button-quiet" onClick={onSignIn}>Sign in</button></nav></header>
+    <section className="public-hero" id="top"><div className="public-hero-copy"><p className="public-eyebrow">A CAMBRIDGE O LEVEL STUDY SPACE</p><h1>Make room for<br /><em>what you’re learning.</em></h1><p>Bring O Level subjects, exam dates, tasks, notes, focused study, and progress together—then take the next step at your own pace.</p>{error && <p className="public-error" role="alert">{error}</p>}<div className="public-actions"><button className="button button-primary" onClick={onGetStarted}>Build your study space <Icon name="arrow" size={17} /></button></div><div className="public-proof"><span>✳</span> One calm place for the work ahead</div></div><div className="public-desk" aria-label="A preview of a weekly study plan"><div className="desk-top"><span>YOUR WEEK, AT A GLANCE</span><span className="desk-spark">✳</span></div><div className="desk-date">A little progress adds up.</div><div className="desk-task"><span className="desk-check">✓</span><span><b>Review biology notes</b><small>Biology · 20 min</small></span></div><div className="desk-task"><span className="desk-check desk-check-empty"></span><span><b>Practice equations</b><small>Mathematics · 25 min</small></span></div><div className="desk-progress"><div><span>FOCUS THIS WEEK</span><b>2h 15m</b></div><div className="desk-progress-track"><i /></div></div><div className="desk-note">“Start with one thing.<br />The rest can wait.”</div></div></section>
+    <footer className="public-footer"><span>studyline · made for the work ahead</span><button onClick={onGetStarted}>Get started <Icon name="arrow" size={15} /></button></footer>
+  </main>;
+}
+
 function AuthExperience({
   error,
   submitting,
+  initialMode = 'login',
+  onBack,
   onAuthenticate,
 }: {
   error: string;
   submitting: boolean;
+  initialMode?: AuthMode;
+  onBack: () => void;
   onAuthenticate: (input: { mode: AuthMode; handle: string; password: string; rememberMe: boolean }) => void;
 }) {
-  const [mode, setMode] = useState<AuthMode>('login');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -225,7 +259,7 @@ function AuthExperience({
       <section className="auth-story" aria-labelledby="auth-story-heading">
         <div className="auth-story-topline">
           <span className="auth-brand-mark"><Icon name="learn" size={21} /></span>
-          <span className="auth-brand-name">study<span>space</span></span>
+          <span className="auth-brand-name">study<span>line</span></span>
         </div>
         <div className="auth-story-copy">
           <p className="auth-eyebrow">A LITTLE SPACE TO THINK</p>
@@ -244,9 +278,10 @@ function AuthExperience({
       <section className="auth-panel" aria-labelledby="auth-heading">
         <div className="auth-mobile-brand">
           <span className="auth-brand-mark"><Icon name="learn" size={20} /></span>
-          <span className="auth-brand-name">study<span>space</span></span>
+          <span className="auth-brand-name">study<span>line</span></span>
         </div>
         <div className="auth-panel-content">
+          <button className="auth-back" type="button" onClick={onBack}>← Back to home</button>
           <p className="auth-eyebrow">{mode === 'login' ? 'YOUR DESK IS READY' : 'MAKE YOUR SPACE YOURS'}</p>
           <h2 id="auth-heading">{mode === 'login' ? 'Welcome back.' : 'A fresh start.'}</h2>
           <p className="auth-intro">{mode === 'login' ? 'Sign in to pick up where you left off.' : 'Create your student account to keep your work together.'}</p>
@@ -268,7 +303,7 @@ function AuthExperience({
             </button>
           </form>
           <p className="auth-switch">
-            {mode === 'login' ? 'New to StudySpace?' : 'Already have an account?'}{' '}
+            {mode === 'login' ? 'New to Studyline?' : 'Already have an account?'}{' '}
             <button type="button" disabled={submitting} onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
               {mode === 'login' ? 'Create an account' : 'Sign in'}
             </button>
@@ -282,6 +317,11 @@ function AuthExperience({
 
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
+  const [tutorialStep, setTutorialStep] = useState<number | null>(null);
+  const [tutorialTargetAcknowledged, setTutorialTargetAcknowledged] = useState(false);
+  const [tutorialTargetRect, setTutorialTargetRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
+  const [initialAuthMode, setInitialAuthMode] = useState<AuthMode>('login');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -306,6 +346,7 @@ function App() {
   const [learnSubject, setLearnSubject] = useState('');
   const [largeText, setLargeText] = useState(() => readDisplayPreference('studyspace-large-text'));
   const [highContrast, setHighContrast] = useState(() => readDisplayPreference('studyspace-high-contrast'));
+  const [dyslexiaFont, setDyslexiaFont] = useState(() => readDisplayPreference('studyspace-dyslexia-font'));
   const [appearanceTheme, setAppearanceTheme] = useState<AppearanceTheme>(readAppearanceTheme);
   const [customAccent, setCustomAccent] = useState(readCustomAccent);
   const [geminiApiKey, setGeminiApiKey] = useState(readGeminiApiKey);
@@ -315,6 +356,34 @@ function App() {
   const [marginNoteOpen, setMarginNoteOpen] = useState(false);
   const homeTapCount = useRef(0);
   const homeTapTimeout = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (tutorialStep === null) { setTutorialTargetRect(null); return; }
+    const step = tutorialSteps[tutorialStep];
+    if (tutorialStep === tutorialSteps.length - 1) {
+      const profileMenu = document.querySelector<HTMLDetailsElement>('.profile-menu');
+      if (profileMenu) profileMenu.open = true;
+    }
+    let target: HTMLElement | null = null;
+    const measure = () => {
+      target?.classList.remove('tutorial-target-active');
+      target = document.querySelector<HTMLElement>(`[data-tour-target="${step.target}"]`);
+      if (!target) { setTutorialTargetRect(null); return; }
+      target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+      target.classList.add('tutorial-target-active');
+      const rect = target.getBoundingClientRect();
+      setTutorialTargetRect({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+    };
+    const frame = window.requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+      target?.classList.remove('tutorial-target-active');
+    };
+  }, [tutorialStep, screen]);
 
   const clearStudentWorkspace = useCallback(() => {
     setSubjects([]);
@@ -343,6 +412,8 @@ function App() {
     clearStudentWorkspace();
     setAuthUser(null);
     setAuthChecked(true);
+    setShowAuth(true);
+    setInitialAuthMode('login');
     setAuthError('Your session expired. Sign in again to continue.');
     return true;
   }, [clearStudentWorkspace]);
@@ -410,6 +481,7 @@ function App() {
       }
       setAuthUser(null);
       setAuthChecked(true);
+      setShowAuth(false);
       setAuthError('');
       clearStudentWorkspace();
     } catch (logoutError) {
@@ -431,7 +503,7 @@ function App() {
       setAuthUser(null);
       setAuthChecked(true);
       if (errorStatus(sessionError) !== 401) {
-        setAuthError(sessionError instanceof Error ? sessionError.message : 'Could not connect to StudySpace. Try again.');
+        setAuthError(sessionError instanceof Error ? sessionError.message : 'Could not connect to Studyline. Try again.');
       }
     });
     return () => { current = false; };
@@ -449,6 +521,9 @@ function App() {
   useEffect(() => {
     try { window.localStorage.setItem('studyspace-high-contrast', String(highContrast)); } catch { /* Preferences are optional. */ }
   }, [highContrast]);
+  useEffect(() => {
+    try { window.localStorage.setItem('studyspace-dyslexia-font', String(dyslexiaFont)); } catch { /* Preferences are optional. */ }
+  }, [dyslexiaFont]);
   useEffect(() => {
     try { window.localStorage.setItem('studyspace-theme', appearanceTheme); } catch { /* Theme preferences are optional. */ }
   }, [appearanceTheme]);
@@ -545,7 +620,7 @@ function App() {
     }
   }
 
-  async function createSubject(input: { name: string; color: string }) {
+  async function createSubject(input: { name: string; color: string; examDate?: string | null; weeklyGoalMinutes?: number }) {
     await runAction(() => api.createSubject(input), `${input.name} added to your subjects.`);
   }
 
@@ -656,6 +731,16 @@ function App() {
   }
 
   const page = pageCopy[screen];
+  const startTutorial = () => { setScreen(tutorialSteps[0].screen); setTutorialTargetAcknowledged(false); setTutorialStep(0); };
+  const moveTutorial = (direction: -1 | 1) => {
+    if (tutorialStep === null) return;
+    const next = tutorialStep + direction;
+    if (next < 0) return;
+    if (next >= tutorialSteps.length) { setTutorialStep(null); return; }
+    setTutorialTargetAcknowledged(false);
+    setTutorialStep(next);
+    setScreen(tutorialSteps[next].screen);
+  };
   const activeTasks = tasks.filter((task) => task.status !== 'done');
   const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
   const appearanceStyle = {
@@ -666,18 +751,31 @@ function App() {
   } as CSSProperties;
 
   if (!authChecked) return <main className="auth-checking" aria-live="polite"><span className="spinner" /><p>Checking your study space…</p></main>;
-  if (!authUser) return <AuthExperience error={authError} submitting={authBusy} onAuthenticate={authenticate} />;
+  if (!authUser && !showAuth) return <PublicHome error={authError} busy={authBusy} onGetStarted={() => { setInitialAuthMode('register'); setShowAuth(true); }} onSignIn={() => { setInitialAuthMode('login'); setShowAuth(true); }} onDemo={() => void authenticate({ mode: 'login', handle: 'studyspace_demo', password: 'StudySpaceDemo2026!', rememberMe: false })} />;
+  if (!authUser) return <AuthExperience error={authError} submitting={authBusy} initialMode={initialAuthMode} onBack={() => setShowAuth(false)} onAuthenticate={authenticate} />;
 
   return (
     <div
-      className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''}`}
+      className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''} ${dyslexiaFont ? 'access-dyslexia-font' : ''} ${tutorialStep !== null ? 'tutorial-active' : ''}`}
       data-theme={appearanceTheme}
       style={appearanceStyle}
+      onClickCapture={(event) => {
+        if (tutorialStep === null || (event.target as HTMLElement).closest('.tutorial-card')) return;
+        const clicked = (event.target as HTMLElement).closest<HTMLElement>('[data-tour-target]');
+        if (clicked?.dataset.tourTarget === tutorialSteps[tutorialStep].target) {
+          event.preventDefault();
+          event.stopPropagation();
+          setTutorialTargetAcknowledged(true);
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       <aside className="sidebar" aria-label="Main navigation">
-        <button className="brand" type="button" onClick={handleHomeClick} aria-label="StudySpace home">
+        <button className="brand" type="button" onClick={handleHomeClick} aria-label="Studyline home">
           <span className="brand-mark"><Icon name="learn" size={22} /></span>
-          <span className="brand-name">study<span>space</span></span>
+          <span className="brand-name">study<span>line</span></span>
         </button>
 
         <div className="nav-label">STUDY MENU</div>
@@ -699,11 +797,41 @@ function App() {
         </nav>
 
         <div className="sidebar-spacer" />
-        <div className="sidebar-profile">
-          <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
-          <div><strong>{authUser.handle}</strong></div>
-          <span className="profile-dot" aria-label="Signed in" />
-        </div>
+        <details className="profile-menu">
+          <summary className="sidebar-profile" aria-label={`Account menu for ${authUser.handle}`}>
+            <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
+            <div><strong>{authUser.handle}</strong></div>
+            <span className="profile-dot" aria-hidden="true" />
+          </summary>
+          <div className="profile-menu-panel">
+            <button className="button button-quiet button-small tutorial-launch" type="button" onClick={startTutorial}>Take a feature tour</button>
+            <details className="display-settings">
+              <summary data-tour-target="account-settings" className="button button-quiet button-small">Settings</summary>
+              <div className="display-settings-panel">
+                <label className="field appearance-theme-field"><span>Theme</span><select aria-label="Theme" value={appearanceTheme} onChange={(event) => setAppearanceTheme(event.target.value as AppearanceTheme)}>{appearanceThemes.map((theme) => <option value={theme.id} key={theme.id}>{theme.label}</option>)}</select></label>
+                <div className="field appearance-accent-field"><span>Accent color</span><div className="appearance-accent-row"><input className="appearance-color-input" type="color" aria-label="Accent color" value={activeAccent} onChange={(event) => setCustomAccent(event.target.value.toLowerCase())} /><code>{activeAccent.toUpperCase()}</code><button className="text-action appearance-reset" type="button" onClick={() => setCustomAccent('')} disabled={!customAccent}>Reset</button></div></div>
+                <hr className="appearance-divider" />
+                <label className="display-option"><input type="checkbox" checked={largeText} onChange={(event) => setLargeText(event.target.checked)} /><span>Large text</span></label>
+                <label className="display-option"><input type="checkbox" checked={highContrast} onChange={(event) => setHighContrast(event.target.checked)} /><span>High contrast</span></label>
+                <label className="display-option"><input type="checkbox" checked={dyslexiaFont} onChange={(event) => setDyslexiaFont(event.target.checked)} /><span>Dyslexia-friendly font (OpenDyslexic)</span></label>
+                <p>Appearance is saved in this browser. Reading preferences work differently for everyone; choose what feels comfortable.</p>
+                <hr className="appearance-divider" />
+                <section className="gemini-settings" aria-label="Gemini study coach settings">
+                  <strong>Gemini study coach</strong>
+                  <label className="field"><span>Gemini API key <em>(optional)</em></span><div className="gemini-key-control">
+                    <input aria-label="Gemini API key" type={showGeminiApiKey ? 'text' : 'password'} autoComplete="off" maxLength={256} placeholder="Paste your API key" value={geminiApiKey} onChange={(event) => setGeminiApiKey(event.target.value)} />
+                    <button className="text-action" type="button" aria-label={showGeminiApiKey ? 'Hide Gemini API key' : 'Show Gemini API key'} aria-pressed={showGeminiApiKey} onClick={() => setShowGeminiApiKey((visible) => !visible)}>{showGeminiApiKey ? 'Hide' : 'Show'}</button>
+                  </div></label>
+                  <p>Your key stays in this browser and is sent to the Studyline server only when you request a Gemini feature. Study-plan details or saved note excerpts and review topics are sent to Google Gemini. Without a key, the built-in helper is used.</p>
+                  {geminiApiKey && <button className="text-action gemini-key-remove" type="button" onClick={() => { setGeminiApiKey(''); setShowGeminiApiKey(false); }}>Remove API key</button>}
+                </section>
+              </div>
+            </details>
+            <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
+              {authBusy ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
+        </details>
       </aside>
 
       <main className="main-area">
@@ -715,31 +843,7 @@ function App() {
           </div>
           <div className="topbar-actions">
             {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => setScreen('focus')}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
-            <details className="display-settings">
-              <summary className="button button-quiet button-small">Settings</summary>
-              <div className="display-settings-panel">
-                <label className="field appearance-theme-field"><span>Theme</span><select aria-label="Theme" value={appearanceTheme} onChange={(event) => setAppearanceTheme(event.target.value as AppearanceTheme)}>{appearanceThemes.map((theme) => <option value={theme.id} key={theme.id}>{theme.label}</option>)}</select></label>
-                <div className="field appearance-accent-field"><span>Accent color</span><div className="appearance-accent-row"><input className="appearance-color-input" type="color" aria-label="Accent color" value={activeAccent} onChange={(event) => setCustomAccent(event.target.value.toLowerCase())} /><code>{activeAccent.toUpperCase()}</code><button className="text-action appearance-reset" type="button" onClick={() => setCustomAccent('')} disabled={!customAccent}>Reset</button></div></div>
-                <hr className="appearance-divider" />
-                <label className="display-option"><input type="checkbox" checked={largeText} onChange={(event) => setLargeText(event.target.checked)} /><span>Large text</span></label>
-                <label className="display-option"><input type="checkbox" checked={highContrast} onChange={(event) => setHighContrast(event.target.checked)} /><span>High contrast</span></label>
-                <p>Appearance is saved in this browser.</p>
-                <hr className="appearance-divider" />
-                <section className="gemini-settings" aria-label="Gemini study coach settings">
-                  <strong>Gemini study coach</strong>
-                  <label className="field"><span>Gemini API key <em>(optional)</em></span><div className="gemini-key-control">
-                    <input aria-label="Gemini API key" type={showGeminiApiKey ? 'text' : 'password'} autoComplete="off" maxLength={256} placeholder="Paste your API key" value={geminiApiKey} onChange={(event) => setGeminiApiKey(event.target.value)} />
-                    <button className="text-action" type="button" aria-label={showGeminiApiKey ? 'Hide Gemini API key' : 'Show Gemini API key'} aria-pressed={showGeminiApiKey} onClick={() => setShowGeminiApiKey((visible) => !visible)}>{showGeminiApiKey ? 'Hide' : 'Show'}</button>
-                  </div></label>
-                  <p>Your key stays in this browser and is sent to the StudySpace server only when you request a Gemini feature. Study-plan details or saved note excerpts and review topics are sent to Google Gemini. Without a key, the built-in helper is used.</p>
-                  {geminiApiKey && <button className="text-action gemini-key-remove" type="button" onClick={() => { setGeminiApiKey(''); setShowGeminiApiKey(false); }}>Remove API key</button>}
-                </section>
-              </div>
-            </details>
-            <div className="topbar-badge"><span className="status-dot" /> Private student space</div>
-            <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
-              {authBusy ? 'Signing out…' : 'Sign out'}
-            </button>
+
           </div>
         </header>
 
@@ -754,6 +858,7 @@ function App() {
               <TodayScreen
                 subjects={subjects}
                 tasks={tasks}
+                attempts={attempts}
                 availableMinutes={studyMinutes}
                 onAvailableMinutes={setStudyMinutes}
                 selectedSubject={planSubject}
@@ -772,12 +877,54 @@ function App() {
             {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} schoolSessions={schoolSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onSaveSchoolSchedule={saveSchoolSchedule} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
             {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} geminiApiKey={geminiApiKey} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} onPracticeFromNotes={requestPracticeFromNotes} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
-            {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
+            {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} focusSessions={focusSessions} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
           </div>
         )}
 
         <footer className="page-footer"><span>A notebook for the work in front of you.</span><span>Use class notes and your own judgment as the source of truth.</span></footer>
       </main>
+      {tutorialStep !== null && <div className="tutorial-overlay" aria-live="polite">
+        {tutorialTargetRect ? (() => {
+          const pad = 9;
+          const left = Math.max(0, tutorialTargetRect.left - pad);
+          const top = Math.max(0, tutorialTargetRect.top - pad);
+          const right = Math.min(window.innerWidth, tutorialTargetRect.left + tutorialTargetRect.width + pad);
+          const bottom = Math.min(window.innerHeight, tutorialTargetRect.top + tutorialTargetRect.height + pad);
+          return <>
+            <div className="tutorial-shade" style={{ top: 0, left: 0, width: '100vw', height: top }} />
+            <div className="tutorial-shade" style={{ top: bottom, left: 0, width: '100vw', height: `calc(100dvh - ${bottom}px)` }} />
+            <div className="tutorial-shade" style={{ top, left: 0, width: left, height: bottom - top }} />
+            <div className="tutorial-shade" style={{ top, left: right, width: `calc(100vw - ${right}px)`, height: bottom - top }} />
+          </>;
+        })() : <div className="tutorial-shade tutorial-shade-full" />}
+        <section className="tutorial-card" style={tutorialTargetRect ? (() => {
+          const viewportWidth = window.innerWidth;
+          const viewportHeight = window.innerHeight;
+          const cardHeight = Math.min(210, viewportHeight * .45);
+          const cardWidth = Math.min(320, viewportWidth - 24);
+          const roomBelow = viewportHeight - (tutorialTargetRect.top + tutorialTargetRect.height);
+          const suggestedTop = roomBelow >= cardHeight + 24
+            ? tutorialTargetRect.top + tutorialTargetRect.height + 14
+            : tutorialTargetRect.top >= cardHeight + 24
+              ? tutorialTargetRect.top - cardHeight - 14
+              : tutorialTargetRect.top > viewportHeight / 2 ? 12 : viewportHeight - cardHeight - 12;
+          const top = Math.max(12, Math.min(suggestedTop, viewportHeight - cardHeight - 12));
+          const left = tutorialTargetRect.left + tutorialTargetRect.width / 2 < viewportWidth / 2
+            ? Math.max(12, viewportWidth - cardWidth - 12)
+            : 12;
+          return { top, left, right: 'auto', bottom: 'auto', width: cardWidth };
+        })() : undefined} role="dialog" aria-modal="true" aria-label="Studyline feature tour" aria-describedby="tutorial-description">
+          <div className="tutorial-card-topline"><span className="tutorial-step-icon" aria-hidden="true">{tutorialStep + 1}</span><strong>{tutorialSteps[tutorialStep].title}</strong><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
+          <p className="tutorial-page-indicator">NOW ON · {tutorialStep === tutorialSteps.length - 1 ? 'Profile settings' : pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
+          <div className="tutorial-description-box"><p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p></div>
+          <div className="tutorial-card-footer">
+            <div className="tutorial-step-dots" aria-label={`Step ${tutorialStep + 1} of ${tutorialSteps.length}`}>
+              {tutorialSteps.map((step, index) => <span key={step.target} className={index === tutorialStep ? 'active' : ''} aria-current={index === tutorialStep ? 'step' : undefined} />)}
+            </div>
+            <div className="tutorial-footer-actions"><button type="button" className="tutorial-skip" onClick={() => setTutorialStep(null)}>Skip</button><button type="button" className="tutorial-next" onClick={() => moveTutorial(1)} disabled={tutorialStep > 0 && !tutorialTargetAcknowledged} title={tutorialStep > 0 && !tutorialTargetAcknowledged ? 'Click the highlighted control on this page first.' : undefined}>{tutorialStep === tutorialSteps.length - 1 ? 'Finish' : 'Next'} <span aria-hidden="true">›</span></button></div>
+          </div>
+        </section>
+      </div>}
       {marginNoteOpen && <div className="margin-note-toast" role="status" aria-live="polite">
         <span className="margin-note-label">FOUND IN THE MARGIN</span>
         <p>Take a breath, get a drink, then come back to one question.</p>
@@ -788,15 +935,25 @@ function App() {
 }
 
 function TodayScreen({
-  subjects, tasks, availableMinutes, onAvailableMinutes, selectedSubject,
+  subjects, tasks, attempts, availableMinutes, onAvailableMinutes, selectedSubject,
   onSelectedSubject, plan, planLoading, geminiEnabled, onRequestPlan, onOpenLearn, onGoToWork, onGoToSubjects, onToggleTask,
 }: {
-  subjects: Subject[]; tasks: Task[]; availableMinutes: number;
+  subjects: Subject[]; tasks: Task[]; attempts: QuizAttempt[]; availableMinutes: number;
   onAvailableMinutes: (minutes: number) => void; selectedSubject: string; onSelectedSubject: (id: string) => void;
   plan: StudyPlan | null; planLoading: boolean; geminiEnabled: boolean; onRequestPlan: () => void;
   onOpenLearn: (subjectId: string) => void; onGoToWork: () => void; onGoToSubjects: () => void; onToggleTask: (task: Task) => void;
 }) {
   const nextTasks = tasks.filter((task) => task.status !== 'done').slice(0, 2);
+  const upcomingExams = subjects.map((subject) => ({ subject, daysLeft: daysUntilDate(subject.examDate) }))
+    .filter((item): item is { subject: Subject; daysLeft: number } => item.daysLeft !== null)
+    .sort((a, b) => a.daysLeft - b.daysLeft)
+    .slice(0, 3)
+    .map((item) => ({
+      ...item,
+      openTasks: tasks.filter((task) => task.subjectId === item.subject.id && task.status !== 'done').length,
+      latestQuiz: attempts.filter((attempt) => attempt.subjectId === item.subject.id)
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null,
+    }));
 
   return (
     <>
@@ -808,6 +965,15 @@ function TodayScreen({
         </section>
       )}
 
+      {upcomingExams.length > 0 && <section className="panel exam-countdown-panel" aria-label="Upcoming exams">
+        <div className="section-heading"><div><p className="panel-kicker">EXAM COUNTDOWN</p><h2>Coming up</h2></div></div>
+        <div className="exam-countdown-list">{upcomingExams.map(({ subject, daysLeft, openTasks, latestQuiz }) => <article className="exam-countdown-item" key={subject.id}>
+          <span className="exam-countdown-icon"><Icon name="calendar" size={18} /></span>
+          <div className="exam-countdown-copy"><strong>{subject.name}</strong><span>{formatDate(subject.examDate, { weekday: 'short', month: 'short', day: 'numeric' })}</span><small>{openTasks} open {openTasks === 1 ? 'task' : 'tasks'} · {latestQuiz ? `latest quiz ${Math.round((latestQuiz.score / Math.max(1, latestQuiz.totalQuestions)) * 100)}%` : 'no quiz yet'}</small></div>
+          <b>{daysLeft === 0 ? 'Today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`}</b>
+          <button className="text-action" type="button" onClick={() => onOpenLearn(subject.id)}>Review <Icon name="arrow" size={14} /></button>
+        </article>)}</div>
+      </section>}
       <div className="today-focus-stack">
         <section className="panel tasks-panel">
           <div className="section-heading"><h2>Up next</h2><button type="button" className="text-action" onClick={onGoToWork}>View all work <Icon name="arrow" size={15} /></button></div>
@@ -823,7 +989,7 @@ function TodayScreen({
           <div className="planner-controls">
             <label className="field compact-field"><span>Available time</span><select value={availableMinutes} onChange={(event) => onAvailableMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option><option value={60}>1 hour</option></select></label>
             <label className="field compact-field"><span>Subject <em>(optional)</em></span><select value={selectedSubject} onChange={(event) => onSelectedSubject(event.target.value)}><option value="">Any subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
-            <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading}>
+            <button data-tour-target="today-plan" className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading}>
               {planLoading ? <><span className="button-spinner" /> Checking your list…</> : <><Icon name="arrow" size={17} /> Find a next step</>}
             </button>
           </div>
@@ -833,6 +999,7 @@ function TodayScreen({
             {plan.aiNotice && <p className="gemini-notice" role="status">{plan.aiNotice}</p>}
             {plan.kind === 'recommendation' && <>
               <ul className="reason-list">{plan.rationale.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+              {(plan.planItems?.length ?? 0) > 1 && <div className="tonight-plan"><strong>Session plan · {plan.totalPlannedMinutes ?? plan.suggestedMinutes} minutes</strong><ol>{plan.planItems!.map((item, index) => <li key={item.task.id}><span><b>{index + 1}. {item.task.title}</b><small>{item.task.subjectName}</small></span><em>{item.minutes} min</em></li>)}</ol></div>}
               {plan.practiceTopic && <p className="planner-practice-link">Practice focus from your latest quiz: <strong>{plan.practiceTopic}</strong></p>}
               {plan.task && <button className="text-action" type="button" onClick={() => onOpenLearn(plan.task!.subjectId)}>{plan.practiceTopic ? `Practice ${plan.practiceTopic}` : 'Open learning space'} <Icon name="arrow" size={15} /></button>}
             </>}
@@ -849,7 +1016,7 @@ function StatCard({ label, value, detail, icon, tone }: { label: string; value: 
   return <article className="stat-card"><span className={`stat-icon ${tone}`}><Icon name={icon} size={19} /></span><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></article>;
 }
 
-function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string }) => Promise<void>; onOpenWork: (id: string) => void }) {
+function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: Subject[]; tasks: Task[]; onCreate: (input: { name: string; color: string; examDate?: string | null; weeklyGoalMinutes?: number }) => Promise<void>; onOpenWork: (id: string) => void }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const availableSubjects = caieOLevelSubjects.filter((option) => (
@@ -862,11 +1029,15 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
     const data = new FormData(form);
     const name = String(data.get('name') || '').trim();
     const color = String(data.get('color') || '#35614d');
+    const examDate = String(data.get('examDate') || '');
+    const weeklyGoalInput = String(data.get('weeklyGoalMinutes') || '0');
+    const weeklyGoalMinutes = Number(weeklyGoalInput);
     if (!name) { setFormError('Choose a CAIE O Level subject first.'); return; }
+    if (!Number.isInteger(weeklyGoalMinutes) || weeklyGoalMinutes < 0 || weeklyGoalMinutes > 2400) { setFormError('Weekly study goal must be from 0 to 2,400 minutes.'); return; }
     setSaving(true);
     setFormError('');
     try {
-      await onCreate({ name, color });
+      await onCreate({ name, color, examDate: examDate || null, weeklyGoalMinutes });
       form.reset();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not add that subject.');
@@ -885,8 +1056,10 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
             <option value="" disabled>Choose a subject</option>
             {availableSubjects.map((subject) => <option value={subject.name} key={subject.code}>{subject.name} · {subject.code}</option>)}
           </select></label>
+          <label className="field"><span>Next exam <em>(optional)</em></span><input name="examDate" type="date" disabled={saving} /></label>
+          <label className="field"><span>Weekly study goal <em>(minutes, optional)</em></span><input name="weeklyGoalMinutes" type="number" min={0} max={2400} step={15} defaultValue={0} disabled={saving} /></label>
           <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#35614d" aria-label="Subject color" /></label>
-          <button className="button button-primary" type="submit" disabled={saving || availableSubjects.length === 0}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
+          <button data-tour-target="subjects-add" className="button button-primary" type="submit" disabled={saving || availableSubjects.length === 0}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
         <p className="form-hint">Choose only a Cambridge O Level subject; the syllabus code is shown for clarity. IGCSE and other qualifications are not included.</p>
         {availableSubjects.length === 0 && <p className="form-hint">Every subject in the CAIE O Level list is already in your workspace.</p>}
@@ -1033,7 +1206,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
             <label className="field"><span>Estimated time</span><select name="estimatedMinutes" defaultValue="20"><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option></select></label>
             <label className="field"><span>Study date <em>(optional)</em></span><input name="plannedDate" type="date" aria-describedby="planned-slot-help" /></label>
             <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" aria-describedby="planned-slot-help" /></label>
-            <button className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
+            <button data-tour-target="work-add" className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
           </div>
           <p className="form-hint" id="planned-slot-help">Add your school end time and recurring lessons in Coaching times. School warnings check only whether a planned task ends between 7:00 AM and school end; plans are still saved.</p>
         </form>
@@ -1165,7 +1338,7 @@ function FocusScreen({ subjects, tasks, sessions, activeFocus, elapsedSeconds, o
               <label className="field"><span>Task <em>(optional)</em></span><select value={taskId} onChange={(event) => { const nextTaskId = event.target.value; setTaskId(nextTaskId); const nextTask = tasks.find((task) => task.id === nextTaskId); if (nextTask) setSubjectId(nextTask.subjectId); }}><option value="">No specific task</option>{availableTasks.map((task) => <option value={task.id} key={task.id}>{task.title}</option>)}</select></label>
               <label className="field"><span>Focus goal</span><select value={goalMinutes} onChange={(event) => setGoalMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option></select></label>
             </div>
-            <button className="button button-primary full-button" type="button" onClick={start}><Icon name="clock" size={17} />Start focus timer</button>
+            <button data-tour-target="focus-start" className="button button-primary full-button" type="button" onClick={start}><Icon name="clock" size={17} />Start focus timer</button>
             <p className="focus-help">The timer keeps running as you move around the app. Your time is only recorded if you finish and save it.</p>
           </div>}
         </section>
@@ -1258,11 +1431,17 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState('');
   const [showNoteForm, setShowNoteForm] = useState(false);
+  const [flashcardMode, setFlashcardMode] = useState(false);
+  const [flashcardIndex, setFlashcardIndex] = useState(0);
+  const [flashcardFlipped, setFlashcardFlipped] = useState(false);
+  const [flashcardRatings, setFlashcardRatings] = useState<Record<string, 'review' | 'known'>>({});
   const selected = subjects.find((subject) => subject.id === selectedSubject);
   const currentNotes = notes.filter((note) => note.subjectId === selectedSubject);
   const questionBank = selected ? (hardMode ? hardReviewedQuizzes : reviewedQuizzes)[selected.name] || [] : [];
   const questions = lockedQuestions ?? [];
   const recentAttempts = attempts.filter((attempt) => attempt.subjectId === selectedSubject).slice(0, 3);
+  const currentFlashcard = currentNotes[flashcardIndex] ?? currentNotes[0];
+  const ratedFlashcards = currentNotes.filter((note) => flashcardRatings[note.id]).length;
   const hardSecondsLeft = hardDeadline === null ? 60 : Math.max(0, Math.ceil((hardDeadline - quizClockNow) / 1000));
   const hardControlsLocked = hardMode && (hardStarted || timeExpired);
 
@@ -1398,20 +1577,38 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
   return (
     <>
       <section className="page-intro learn-intro"><div><p className="eyebrow">THE REVIEW DESK</p><h2>Keep notes beside a short check.</h2><p className="muted-copy">Choose a subject, revisit a note, then practise with checked sample questions.</p></div><div className="intro-art intro-art-mint"><Icon name="learn" size={35} /></div></section>
-      <div className="learn-toolbar"><label className="field learn-subject-select"><span>Choose a subject</span><select value={selectedSubject} onChange={(event) => { onSelectedSubject(event.target.value); setPracticeTopic(''); resetPractice(); }} disabled={!subjects.length || practiceLoading || hardControlsLocked}><option value="" disabled>Select a subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
+      <div className="learn-toolbar"><label className="field learn-subject-select"><span>Choose a subject</span><select value={selectedSubject} onChange={(event) => { onSelectedSubject(event.target.value); setPracticeTopic(''); resetPractice(); setFlashcardIndex(0); setFlashcardFlipped(false); setFlashcardRatings({}); }} disabled={!subjects.length || practiceLoading || hardControlsLocked}><option value="" disabled>Select a subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
         {selected && <span className="subject-chip"><span className="subject-color" style={{ backgroundColor: selected.color }} />{selected.name}</span>}
       </div>
       {!selected ? <div className="panel empty-grid"><EmptyState title="Add a subject to begin" copy="Once you have a subject, you can keep notes and learning activities together." /></div> : (
         <div className="learning-grid">
           <section className="panel notes-panel">
-            <div className="section-heading"><div><p className="panel-kicker">REVIEW MATERIAL</p><h2>Notes for {selected.name}</h2></div><button className="button button-soft button-small" type="button" onClick={() => setShowNoteForm((value) => !value)}><Icon name="plus" size={15} /> Add note</button></div>
-            {showNoteForm && <form className="note-form" onSubmit={(event) => void submitNote(event)}>
+            <div className="section-heading"><div><p className="panel-kicker">REVIEW MATERIAL</p><h2>{flashcardMode ? `Flashcards for ${selected.name}` : `Notes for ${selected.name}`}</h2></div><div className="note-panel-actions">
+              <button className="button button-soft button-small" type="button" onClick={() => { setFlashcardMode((mode) => !mode); setFlashcardFlipped(false); }} disabled={!currentNotes.length}>{flashcardMode ? 'Read notes' : `Study flashcards (${currentNotes.length})`}</button>
+              {!flashcardMode && <button data-tour-target="learn-add-note" className="button button-soft button-small" type="button" onClick={() => setShowNoteForm((value) => !value)}><Icon name="plus" size={15} /> Add note</button>}
+            </div></div>
+            {showNoteForm && !flashcardMode && <form className="note-form" onSubmit={(event) => void submitNote(event)}>
               <label className="field"><span>Note title</span><input name="title" maxLength={100} placeholder="e.g. Key ideas from chapter 2" required /></label>
               <label className="field"><span>Study note</span><textarea name="body" rows={5} maxLength={12000} placeholder="Write or paste a short note to review…" required /></label>
               {noteError && <p className="form-error" role="alert">{noteError}</p>}
               <div className="note-form-actions"><button className="button button-primary button-small" type="submit" disabled={noteSaving}>{noteSaving ? 'Saving…' : 'Save note'}</button><button className="button button-quiet button-small" type="button" onClick={() => { setShowNoteForm(false); setNoteError(''); }}>Cancel</button></div>
             </form>}
-            {currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
+            {flashcardMode && currentFlashcard ? <div className="flashcard-review">
+              <p className="flashcard-position" aria-live="polite">Card {flashcardIndex + 1} of {currentNotes.length} · {ratedFlashcards} reviewed this session</p>
+              <button className={`flashcard-card ${flashcardFlipped ? 'is-flipped' : ''}`} type="button" aria-expanded={flashcardFlipped} onClick={() => setFlashcardFlipped((flipped) => !flipped)}>
+                <span>{flashcardFlipped ? 'ANSWER' : 'RECALL PROMPT'}</span>
+                <strong>{flashcardFlipped ? currentFlashcard.title : `What do you remember about ${currentFlashcard.title}?`}</strong>
+                {flashcardFlipped ? <p>{currentFlashcard.body}</p> : <small>Think of your answer, then reveal the note.</small>}
+              </button>
+              <div className="flashcard-actions">
+                <button className="button button-quiet button-small" type="button" onClick={() => setFlashcardFlipped((flipped) => !flipped)}>{flashcardFlipped ? 'Hide answer' : 'Show answer'}</button>
+                {flashcardFlipped && <>
+                  <button className="button button-quiet button-small" type="button" onClick={() => setFlashcardRatings((ratings) => ({ ...ratings, [currentFlashcard.id]: 'review' }))}>Need to review</button>
+                  <button className="button button-primary button-small" type="button" onClick={() => { setFlashcardRatings((ratings) => ({ ...ratings, [currentFlashcard.id]: 'known' })); setFlashcardFlipped(false); setFlashcardIndex((index) => (index + 1) % currentNotes.length); }}>Got it · next</button>
+                </>}
+                {currentNotes.length > 1 && <button className="text-action" type="button" onClick={() => { setFlashcardFlipped(false); setFlashcardIndex((index) => (index + 1) % currentNotes.length); }}>Skip <Icon name="arrow" size={14} /></button>}
+              </div>
+            </div> : !flashcardMode && currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : !flashcardMode && <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
           </section>
           <section className="panel quiz-panel">
             <div className="panel-heading"><div className="quiz-mark"><Icon name="book" size={20} /></div><div><p className="panel-kicker">PRACTICE BUILDER · RULE-BASED</p><h2>Make a practice set</h2></div></div>
@@ -1568,7 +1765,7 @@ function GradeTrackerPanel({ subjects, grades, onCreateGrade, onDeleteGrade, onG
             <label className="field"><span>Score (%)</span><input name="gradeScore" type="number" min="0" max="100" step="0.1" placeholder="e.g. 84" required /></label>
             <label className="field"><span>Course weight (%)</span><input name="gradeWeight" type="number" min="0.1" max="100" step="0.1" placeholder="e.g. 20" required /></label>
             <label className="field"><span>Assessment date <em>(optional)</em></span><input name="assessmentDate" type="date" /></label>
-            <button className="button button-primary grade-add-button" type="submit" disabled={saving || !subjects.length}>{saving ? 'Saving…' : 'Save score'}</button>
+            <button data-tour-target="progress-score" className="button button-primary grade-add-button" type="submit" disabled={saving || !subjects.length}>{saving ? 'Saving…' : 'Save score'}</button>
           </div>
           <p className="form-hint">Assessment weights can add up to 100% per subject. Use percentage scores, such as 85 for 85%.</p>
           {formError && <p className="form-error" role="alert">{formError}</p>}
@@ -1612,13 +1809,49 @@ function GradeTrackerPanel({ subjects, grades, onCreateGrade, onDeleteGrade, onG
   );
 }
 
-function ProgressScreen({ progress, attempts, subjects, grades, onCreateGrade, onDeleteGrade, onGetGradeSummary }: {
-  progress: Progress | null; attempts: QuizAttempt[]; subjects: Subject[]; grades: GradeItem[];
+function summarizeTopicPractice(attempts: QuizAttempt[], subjects: Subject[]) {
+  const subjectNames = new Map(subjects.map((subject) => [subject.id, subject.name]));
+  const groups = new Map<string, { subjectId: string; topic: string; attempts: QuizAttempt[] }>();
+  for (const attempt of attempts) {
+    if (attempt.totalQuestions <= 0) continue;
+    const topic = attempt.topic.trim() || 'Quick practice';
+    const key = `${attempt.subjectId}:${topic.toLocaleLowerCase()}`;
+    const group = groups.get(key) ?? { subjectId: attempt.subjectId, topic, attempts: [] };
+    if (group.attempts.length < 5) group.attempts.push(attempt);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => {
+    const totals = group.attempts.reduce((result, attempt) => ({
+      score: result.score + attempt.score,
+      questions: result.questions + attempt.totalQuestions,
+    }), { score: 0, questions: 0 });
+    const missedTopics = [...new Set(group.attempts.flatMap((attempt) => attempt.missedTopics.split(',').map((item) => item.trim()).filter(Boolean)))];
+    return {
+      subjectName: subjectNames.get(group.subjectId) || 'Subject',
+      topic: group.topic,
+      attempts: group.attempts.length,
+      accuracy: Math.round((totals.score / totals.questions) * 100),
+      missedTopics,
+      latestAt: group.attempts[0].createdAt,
+    };
+  }).sort((a, b) => a.accuracy - b.accuracy || b.latestAt.localeCompare(a.latestAt)).slice(0, 6);
+}
+
+function ProgressScreen({ progress, attempts, subjects, grades, focusSessions, onCreateGrade, onDeleteGrade, onGetGradeSummary }: {
+  progress: Progress | null; attempts: QuizAttempt[]; subjects: Subject[]; grades: GradeItem[]; focusSessions: FocusSession[];
   onCreateGrade: (input: { subjectId: string; title: string; score: number; weight: number; assessmentDate?: string | null }) => Promise<void>;
   onDeleteGrade: (grade: GradeItem) => Promise<void>;
   onGetGradeSummary: (targetGrade: number) => Promise<GradeSummary[]>;
 }) {
   const latestAttempts = attempts.slice(0, 5);
+  const topicPractice = summarizeTopicPractice(attempts, subjects);
+  const trackedWeekDates = new Set(progress?.focus.week.map((day) => day.date) ?? []);
+  const focusBySubject = new Map<string, number>();
+  for (const session of focusSessions) {
+    if (session.subjectId && trackedWeekDates.has(session.startedAt.slice(0, 10))) {
+      focusBySubject.set(session.subjectId, (focusBySubject.get(session.subjectId) ?? 0) + session.minutesStudied);
+    }
+  }
   const weeklyFocusMinutes = progress?.focus.week.reduce((total, day) => total + day.minutes, 0) ?? 0;
   return (
     <>
@@ -1632,12 +1865,32 @@ function ProgressScreen({ progress, attempts, subjects, grades, onCreateGrade, o
       <GradeTrackerPanel subjects={subjects} grades={grades} onCreateGrade={onCreateGrade} onDeleteGrade={onDeleteGrade} onGetGradeSummary={onGetGradeSummary} />
       <div className="dashboard-grid progress-grid">
         <section className="panel subject-progress-panel"><div className="section-heading"><div><p className="panel-kicker">BY SUBJECT</p><h2>Study overview</h2></div></div>
-          {!progress?.subjects.length ? <EmptyState title="Progress will build here" copy="Finish a task or save a quiz result to see your study overview." /> : <div className="subject-progress-list">{progress.subjects.map((item) => <article className="subject-progress-row" key={item.id}><div className="subject-progress-top"><span><span className="subject-color" style={{ backgroundColor: item.color }} />{item.name}</span><strong>{item.taskProgress}%</strong></div><div className="progress-track"><span style={{ width: `${item.taskProgress}%`, backgroundColor: item.color }} /></div><div className="subject-progress-foot"><span>{item.completedTasks} of {item.taskCount} tasks complete</span><span>{item.quizAccuracy === null ? 'No quiz yet' : `${item.quizAccuracy}% quiz accuracy`}</span></div></article>)}</div>}
+          {!progress?.subjects.length ? <EmptyState title="Progress will build here" copy="Finish a task or save a quiz result to see your study overview." /> : <div className="subject-progress-list">{progress.subjects.map((item) => {
+            const goal = subjects.find((subject) => subject.id === item.id)?.weeklyGoalMinutes ?? 0;
+            const studied = focusBySubject.get(item.id) ?? 0;
+            return <article className="subject-progress-row" key={item.id}>
+              <div className="subject-progress-top"><span><span className="subject-color" style={{ backgroundColor: item.color }} />{item.name}</span><strong>{item.taskProgress}%</strong></div>
+              <div className="progress-track"><span style={{ width: `${item.taskProgress}%`, backgroundColor: item.color }} /></div>
+              <div className="subject-progress-foot"><span>{item.completedTasks} of {item.taskCount} tasks complete</span><span>{item.quizAccuracy === null ? 'No quiz yet' : `${item.quizAccuracy}% quiz accuracy`}</span></div>
+              {goal > 0 && <div className="weekly-goal-progress"><div><span>Study goal this week</span><strong>{studied} / {goal} min</strong></div><div className="progress-track" role="progressbar" aria-label={`${item.name} weekly study goal`} aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(goal, studied)}><span style={{ width: `${Math.min(100, Math.round((studied / goal) * 100))}%` }} /></div></div>}
+            </article>;
+          })}</div>}
         </section>
         <section className="panel recent-panel"><div className="section-heading"><div><p className="panel-kicker">PRACTICE HISTORY</p><h2>Recent quizzes</h2></div></div>
           {latestAttempts.length === 0 ? <EmptyState title="No saved quizzes yet" copy="Try a quick check in Notes & practice to start your history." /> : <div className="recent-list">{latestAttempts.map((attempt) => <article className="recent-row" key={attempt.id}><div className="recent-score-icon"><Icon name="learn" size={17} /></div><div><strong>{attempt.topic || 'Quick practice'}</strong><span>{subjects.find((subject) => subject.id === attempt.subjectId)?.name || 'Subject'} · {formatDate(attempt.createdAt, { month: 'short', day: 'numeric' })}</span></div><b>{attempt.score}/{attempt.totalQuestions}</b></article>)}</div>}
         </section>
       </div>
+      <section className="panel topic-practice-panel">
+        <div className="section-heading"><div><p className="panel-kicker">LEARNING SIGNALS</p><h2>Topic practice trends</h2><p className="panel-description">Recent quiz accuracy by topic can point to what to revisit. It is a learning aid, not a grade or a full measure of mastery.</p></div></div>
+        {topicPractice.length === 0 ? <EmptyState title="Topic trends will build here" copy="Save a quiz result with its topic to see where practice is paying off." /> : <div className="topic-practice-list">{topicPractice.map((item) => {
+          const status = item.accuracy < 60 ? 'Review soon' : item.accuracy < 85 ? 'Building' : 'Strong recall';
+          return <article className="topic-practice-row" key={`${item.subjectName}-${item.topic}`}>
+            <div className="topic-practice-heading"><div><strong>{item.topic}</strong><span>{item.subjectName} · {item.attempts} recent {item.attempts === 1 ? 'quiz' : 'quizzes'}</span></div><b>{item.accuracy}%</b></div>
+            <div className="topic-practice-track" role="progressbar" aria-label={`${item.topic} recent quiz accuracy`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.accuracy}><span style={{ width: `${item.accuracy}%` }} /></div>
+            <div className="topic-practice-foot"><span>{status}</span>{item.missedTopics.length > 0 && <span>Revisit: {item.missedTopics.slice(0, 3).join(', ')}</span>}</div>
+          </article>;
+        })}</div>}
+      </section>
       <section className="panel study-chart-panel"><div className="section-heading"><div><p className="panel-kicker">STUDY HABITS</p><h2>Focus minutes · last 7 days</h2></div></div>
         {weeklyFocusMinutes === 0 ? <EmptyState title="No focus time logged in the last seven days" copy="Use Focus mode to track a real study session; your chart will update here." /> : <StudyHabitChart week={progress?.focus.week ?? []} />}
       </section>
