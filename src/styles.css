@@ -2224,3 +2224,27 @@ html, body, .app-shell { background: #30463b; }
 [data-tour-target] { transition: outline-color .65s ease, box-shadow .65s ease; }
 .tutorial-active .page-content, .tutorial-active .topbar-copy { animation-duration: .95s; animation-timing-function: cubic-bezier(.22,.68,.18,1); }
 .tutorial-page-indicator { transition: color .45s ease, opacity .45s ease; }
+
+/* Driver.js popover styling for the guided product tour. */
+.driver-popover.studyline-tour-popover {
+  --driver-animation-duration: 600ms;
+  background: #fffdf8;
+  border: 1px solid #e6ddcc;
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(35, 39, 31, .2);
+  color: #292e29;
+  font-family: inherit;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 16px;
+}
+.driver-popover.studyline-tour-popover .driver-popover-title { color: #292e29; font-family: inherit; font-size: 15px; font-weight: 700; line-height: 1.35; padding-right: 48px; }
+.driver-popover.studyline-tour-popover .driver-popover-description { color: #636a62; font-family: inherit; font-size: 12px; line-height: 1.55; }
+.driver-popover.studyline-tour-popover .driver-popover-progress-text { color: #68716b; font-family: inherit; font-size: 10px; }
+.driver-popover.studyline-tour-popover .driver-popover-footer { align-items: center; margin-top: 12px; }
+.driver-popover.studyline-tour-popover .driver-popover-navigation-btns { gap: 5px; }
+.driver-popover.studyline-tour-popover .driver-popover-footer-btn { border: 0; border-radius: 8px; font-family: inherit; font-size: 11px; font-weight: 650; padding: 7px 11px; }
+.driver-popover.studyline-tour-popover .driver-popover-next-btn { background: #4b9c72; color: #fff; }
+.driver-popover.studyline-tour-popover .driver-popover-next-btn:hover { background: #3e875f; }
+.driver-popover.studyline-tour-popover .driver-popover-close-btn { color: #68716b; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 650; height: 26px; right: 10px; text-align: center; top: 10px; width: 42px; }
+.driver-popover.studyline-tour-popover .driver-popover-close-btn:hover { color: #303a32; }
+@media (max-width: 520px) { .driver-popover.studyline-tour-popover { max-width: calc(100vw - 24px); } }
