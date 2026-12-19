@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
@@ -357,7 +357,7 @@ function App() {
   const homeTapCount = useRef(0);
   const homeTapTimeout = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tutorialStep === null) { setTutorialTargetRect(null); return; }
     const step = tutorialSteps[tutorialStep];
     if (tutorialStep === tutorialSteps.length - 1) {
@@ -374,11 +374,11 @@ function App() {
       const rect = target.getBoundingClientRect();
       setTutorialTargetRect({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
     };
-    const timer = window.setTimeout(measure, 90);
+    const frame = window.requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
-      window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
       target?.classList.remove('tutorial-target-active');

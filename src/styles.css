@@ -2217,3 +2217,10 @@ html, body, .app-shell { background: #30463b; }
 .tutorial-next:hover:not(:disabled) { background: #3e875f; transform: translateY(-1px); }
 .tutorial-next:disabled { cursor: not-allowed; opacity: .42; }
 .tutorial-next span { font-size: 18px; line-height: 1; }
+
+.tutorial-card { transition: top 1s cubic-bezier(.22,.68,.18,1), left 1s cubic-bezier(.22,.68,.18,1), width .75s ease, block-size .6s ease; }
+.tutorial-shade { transition: top .9s cubic-bezier(.22,.68,.18,1), left .9s cubic-bezier(.22,.68,.18,1), width .9s cubic-bezier(.22,.68,.18,1), height .9s cubic-bezier(.22,.68,.18,1); }
+.tutorial-target-active { outline: 3px solid #f2c45f !important; outline-offset: 5px; box-shadow: 0 0 0 9px rgba(242, 196, 95, .18) !important; }
+[data-tour-target] { transition: outline-color .65s ease, box-shadow .65s ease; }
+.tutorial-active .page-content, .tutorial-active .topbar-copy { animation-duration: .95s; animation-timing-function: cubic-bezier(.22,.68,.18,1); }
+.tutorial-page-indicator { transition: color .45s ease, opacity .45s ease; }
