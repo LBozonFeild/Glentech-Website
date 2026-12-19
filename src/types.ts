@@ -181,3 +181,17 @@ export interface StudyPlan {
   message: string;
   disclaimer: string;
 }
+
+// Teach-back feedback is grounded in an excerpt from one of the student's saved notes.
+export interface NoteExplanation {
+  noteTitle: string;
+  explanation: string;
+}
+
+export interface TeachBackFeedback {
+  acknowledgement: string;
+  clarification: string;
+  followUpQuestion: string;
+  evidence: string;
+  noteTitle: string;
+}
