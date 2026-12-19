@@ -95,6 +95,10 @@ export function seedDemoAccountExtras(db, userId) {
   };
   const chemistryId = getOrCreateSubject('Chemistry', '#c9825c', 18, 150);
   const physicsId = getOrCreateSubject('Physics', '#6d82b7', 24, 120);
+  const englishId = getOrCreateSubject('English Language', '#9b6f83', 20, 120);
+  const computerScienceId = getOrCreateSubject('Computer Science', '#617d9a', 26, 150);
+  const bangladeshStudiesId = getOrCreateSubject('Bangladesh Studies', '#4b9275', 30, 90);
+  const economicsId = getOrCreateSubject('Economics', '#ad8650', 34, 90);
   const mathId = db.prepare('SELECT id FROM subjects WHERE user_id = ? AND name LIKE ?').get(userId, 'Mathematics%')?.id;
   const biologyId = db.prepare('SELECT id FROM subjects WHERE user_id = ? AND name = ?').get(userId, 'Biology')?.id;
 
@@ -102,6 +106,10 @@ export function seedDemoAccountExtras(db, userId) {
     ['demo-task-chemistry-bonding', chemistryId, 'Draw ionic bonding diagrams', 'revision', dateOffset(3), 'high', 30, 'todo', 'Show electron transfer clearly and label each ion.'],
     ['demo-task-chemistry-acids', chemistryId, 'Practise acid and alkali equations', 'homework', dateOffset(7), 'medium', 25, 'todo', 'Balance each equation and check the state symbols.'],
     ['demo-task-physics-circuits', physicsId, 'Review series and parallel circuits', 'revision', dateOffset(5), 'medium', 30, 'todo', 'Compare current, potential difference, and resistance.'],
+    ['demo-task-english-summary', englishId, 'Practise a concise summary', 'homework', dateOffset(6), 'medium', 25, 'todo', 'Select key points and express them in your own words.'],
+    ['demo-task-computing-binary', computerScienceId, 'Convert between binary and denary', 'revision', dateOffset(8), 'high', 20, 'todo', 'Show each place-value step in your working.'],
+    ['demo-task-bangladesh-history', bangladeshStudiesId, 'Build a timeline of key events', 'revision', dateOffset(9), 'medium', 30, 'todo', 'Add dates and one cause or consequence for each event.'],
+    ['demo-task-economics-demand', economicsId, 'Explain a shift in demand', 'homework', dateOffset(11), 'low', 20, 'todo', 'Use a labelled diagram and a real-world example.'],
     ['demo-task-biology-photosynthesis', biologyId, 'Summarise photosynthesis factors', 'revision', dateOffset(1), 'low', 20, 'todo', 'Include light intensity, carbon dioxide, and temperature.'],
     ['demo-task-math-ratio', mathId, 'Complete ratio warm-up', 'revision', dateOffset(-2), 'medium', 15, 'done', 'Convert each ratio to its simplest form.'],
   ];
