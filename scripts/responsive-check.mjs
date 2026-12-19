@@ -94,6 +94,8 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
   assert.equal(await page.getByLabel('Handle / username').count(), 1, 'sign-in uses the handle field');
+  const signInBackground = await page.locator('.auth-panel').evaluate((element) => getComputedStyle(element).backgroundColor);
+  assert.equal(signInBackground, 'rgb(243, 238, 229)', 'sign-in uses the warm, slightly brown background');
   for (const width of widths) {
     await page.setViewportSize({ width, height: 721 });
     if ([317, 683].includes(width)) await page.screenshot({ path: `.arena/visual-check/sign-in-${width}.png`, fullPage: true });
