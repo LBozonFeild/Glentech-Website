@@ -172,6 +172,17 @@ beforeEach(() => {
 });
 
 describe('Studyline user journeys', () => {
+  it('guides students through the product features from the profile menu', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    await user.click(screen.getByRole('button', { name: 'Take a feature tour' }));
+    expect(screen.getByRole('dialog', { name: 'Your daily home' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('dialog', { name: 'Keep subjects organised' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
+  });
+
   it('surfaces upcoming O Level exams on Today with a direct review action', async () => {
     const user = userEvent.setup();
     const exam = new Date();

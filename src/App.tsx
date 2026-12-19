@@ -36,6 +36,16 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
   { id: 'progress', label: 'Progress', icon: 'chart' },
 ];
 
+const tutorialSteps: Array<{ screen: Screen; title: string; description: string }> = [
+  { screen: 'today', title: 'Your daily home', description: 'See what is coming up, get a suggested study plan, and jump straight into a task, subject, or review.' },
+  { screen: 'subjects', title: 'Keep subjects organised', description: 'Add your classes, set exam dates and weekly study goals, then open each subject’s related work.' },
+  { screen: 'work', title: 'Plan your work and week', description: 'Track homework, revision, tests, and projects. Add coaching times and your school schedule so deadlines are easier to plan around.' },
+  { screen: 'learn', title: 'Notes and practice', description: 'Save subject notes, review quiz results, and create practice questions from your notes. Add a Gemini key in Settings for connected AI study help.' },
+  { screen: 'focus', title: 'Focus sessions', description: 'Choose a subject or task, run a focus timer, and save the time you actually studied.' },
+  { screen: 'progress', title: 'Track your progress', description: 'Review study time, quiz history, and grades. Add assessments to see weighted grade summaries.' },
+  { screen: 'today', title: 'Make Studyline yours', description: 'Open your profile menu for Settings: change themes and accent colors, adjust reading preferences, manage your optional Gemini key, or sign out.' },
+];
+
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
   today: { title: 'Today at the desk', subtitle: 'Pick one thing to work on; the rest can wait.' },
   subjects: { title: 'My subjects', subtitle: 'Keep each class and its work together.' },
@@ -307,6 +317,7 @@ function AuthExperience({
 
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
+  const [tutorialStep, setTutorialStep] = useState<number | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [initialAuthMode, setInitialAuthMode] = useState<AuthMode>('login');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -690,6 +701,15 @@ function App() {
   }
 
   const page = pageCopy[screen];
+  const startTutorial = () => { setScreen(tutorialSteps[0].screen); setTutorialStep(0); };
+  const moveTutorial = (direction: -1 | 1) => {
+    if (tutorialStep === null) return;
+    const next = tutorialStep + direction;
+    if (next < 0) return;
+    if (next >= tutorialSteps.length) { setTutorialStep(null); return; }
+    setTutorialStep(next);
+    setScreen(tutorialSteps[next].screen);
+  };
   const activeTasks = tasks.filter((task) => task.status !== 'done');
   const activeAccent = customAccent || appearanceThemes.find((theme) => theme.id === appearanceTheme)!.accent;
   const appearanceStyle = {
@@ -741,6 +761,7 @@ function App() {
             <span className="profile-dot" aria-hidden="true" />
           </summary>
           <div className="profile-menu-panel">
+            <button className="button button-quiet button-small tutorial-launch" type="button" onClick={startTutorial}>Take a feature tour</button>
             <details className="display-settings">
               <summary className="button button-quiet button-small">Settings</summary>
               <div className="display-settings-panel">
@@ -819,6 +840,19 @@ function App() {
 
         <footer className="page-footer"><span>A notebook for the work in front of you.</span><span>Use class notes and your own judgment as the source of truth.</span></footer>
       </main>
+      {tutorialStep !== null && <div className="tutorial-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setTutorialStep(null); }}>
+        <section className="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
+          <div className="tutorial-card-top"><span>STUDYLINE TOUR · {tutorialStep + 1} OF {tutorialSteps.length}</span><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
+          <div className="tutorial-progress"><span style={{ width: `${((tutorialStep + 1) / tutorialSteps.length) * 100}%` }} /></div>
+          <p className="tutorial-section">{pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
+          <h2 id="tutorial-title">{tutorialSteps[tutorialStep].title}</h2>
+          <p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p>
+          <div className="tutorial-actions">
+            <button type="button" className="button button-quiet button-small" onClick={() => setTutorialStep(null)}>Skip tour</button>
+            <div><button type="button" className="button button-quiet button-small" onClick={() => moveTutorial(-1)} disabled={tutorialStep === 0}>Back</button><button type="button" className="button button-primary button-small" onClick={() => moveTutorial(1)}>{tutorialStep === tutorialSteps.length - 1 ? 'Finish tour' : 'Next'}</button></div>
+          </div>
+        </section>
+      </div>}
       {marginNoteOpen && <div className="margin-note-toast" role="status" aria-live="polite">
         <span className="margin-note-label">FOUND IN THE MARGIN</span>
         <p>Take a breath, get a drink, then come back to one question.</p>
