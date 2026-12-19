@@ -101,7 +101,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (cause) {
     const reason = cause instanceof Error && cause.message ? ` (${cause.message})` : '';
-    const error = new Error(`Could not reach ${method} ${path}. Check the connection to StudySpace and try again${reason}.`);
+    const error = new Error(`Could not reach ${method} ${path}. Check the connection to Studyline and try again${reason}.`);
     Object.assign(error, { status: 0, cause });
     throw error;
   }

@@ -82,6 +82,7 @@ try {
   await page.getByRole('heading', { name: /Make room for/i }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Try demo · no sign-up' }).count(), 1, 'landing page exposes the demo entry');
   assert.equal(await page.getByRole('button', { name: 'Sign in', exact: true }).count(), 1, 'landing page exposes sign-in');
+  assert.equal((await page.locator('.public-brand .brand-name').innerText()).trim(), 'studyline', 'landing page uses the selected Studyline brand');
   assert.equal(await page.getByText(/About me|A NOTE FROM ME/i).count(), 0, 'public landing does not show personal profile copy');
 
   for (const width of widths) {

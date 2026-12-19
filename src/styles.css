@@ -2073,7 +2073,7 @@ html, body, .app-shell { background: #30463b; }
   .auth-form { gap: 15px; }
 }
 
-/* Public StudySpace landing page */
+/* Public Studyline landing page */
 .public-home { --public-ink: #292f26; --public-muted: #716f64; --public-green: #35614d; background: #faf8f1; color: var(--public-ink); font-family: inherit; min-height: 100vh; padding: 0 clamp(22px, 7vw, 112px); }
 .public-nav { align-items: center; border-bottom: 1px solid #e8e3d7; display: flex; height: 82px; justify-content: space-between; margin: 0 auto; max-width: 1280px; }
 .public-brand { align-items: center; color: inherit; display: flex; gap: 10px; text-decoration: none; }

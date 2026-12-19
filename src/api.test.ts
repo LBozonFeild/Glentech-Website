@@ -34,7 +34,7 @@ describe('API error diagnostics', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
     await expect(api.progress()).rejects.toMatchObject({
-      message: 'Could not reach GET /api/progress. Check the connection to StudySpace and try again (Failed to fetch).',
+      message: 'Could not reach GET /api/progress. Check the connection to Studyline and try again (Failed to fetch).',
       status: 0,
     });
   });

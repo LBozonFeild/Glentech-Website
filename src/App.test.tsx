@@ -171,7 +171,7 @@ beforeEach(() => {
   setApiDefaults();
 });
 
-describe('StudySpace user journeys', () => {
+describe('Studyline user journeys', () => {
   it('surfaces upcoming O Level exams on Today with a direct review action', async () => {
     const user = userEvent.setup();
     const exam = new Date();
@@ -193,7 +193,7 @@ describe('StudySpace user journeys', () => {
     await renderApp();
 
     expect(screen.queryByText('FOUND IN THE MARGIN')).toBeNull();
-    const brand = screen.getByRole('button', { name: 'StudySpace home' });
+    const brand = screen.getByRole('button', { name: 'Studyline home' });
     for (let tap = 0; tap < 5; tap += 1) await user.click(brand);
 
     expect(await screen.findByText('Take a breath, get a drink, then come back to one question.')).toBeTruthy();

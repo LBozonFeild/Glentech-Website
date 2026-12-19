@@ -211,10 +211,10 @@ function readActiveFocusTimer(userId: string): ActiveFocusTimer | null {
 
 function PublicHome({ onGetStarted, onSignIn, onDemo, error, busy }: { onGetStarted: () => void; onSignIn: () => void; onDemo: () => void; error: string; busy: boolean }) {
   return <main className="public-home">
-    <header className="public-nav"><a href="#top" className="public-brand"><span className="brand-mark"><Icon name="learn" size={21} /></span><span className="brand-name">study<span>space</span></span></a><nav aria-label="Page navigation"><a href="#tools">What’s inside</a><button className="public-demo-link" onClick={onDemo} disabled={busy}>{busy ? 'Opening demo…' : 'Try demo · no sign-up'}</button><button className="button button-quiet" onClick={onSignIn}>Sign in</button></nav></header>
+    <header className="public-nav"><a href="#top" className="public-brand"><span className="brand-mark"><Icon name="learn" size={21} /></span><span className="brand-name">study<span>line</span></span></a><nav aria-label="Page navigation"><a href="#tools">What’s inside</a><button className="public-demo-link" onClick={onDemo} disabled={busy}>{busy ? 'Opening demo…' : 'Try demo · no sign-up'}</button><button className="button button-quiet" onClick={onSignIn}>Sign in</button></nav></header>
     <section className="public-hero" id="top"><div className="public-hero-copy"><p className="public-eyebrow">A CAMBRIDGE O LEVEL STUDY SPACE</p><h1>Make room for<br /><em>what you’re learning.</em></h1><p>Bring O Level subjects, exam dates, tasks, notes, focused study, and progress together—then take the next step at your own pace.</p>{error && <p className="public-error" role="alert">{error}</p>}<div className="public-actions"><button className="button button-primary" onClick={onGetStarted}>Build your study space <Icon name="arrow" size={17} /></button><a href="#tools" className="public-text-link">Take a look around <span>↓</span></a></div><div className="public-proof"><span>✳</span> One calm place for the work ahead</div></div><div className="public-desk" aria-label="A preview of a weekly study plan"><div className="desk-top"><span>YOUR WEEK, AT A GLANCE</span><span className="desk-spark">✳</span></div><div className="desk-date">A little progress adds up.</div><div className="desk-task"><span className="desk-check">✓</span><span><b>Review biology notes</b><small>Biology · 20 min</small></span></div><div className="desk-task"><span className="desk-check desk-check-empty"></span><span><b>Practice equations</b><small>Mathematics · 25 min</small></span></div><div className="desk-progress"><div><span>FOCUS THIS WEEK</span><b>2h 15m</b></div><div className="desk-progress-track"><i /></div></div><div className="desk-note">“Start with one thing.<br />The rest can wait.”</div></div></section>
     <section className="public-features" id="tools"><div><p className="public-eyebrow">YOUR LEARNING, CONNECTED</p><h2>Everything has a place.</h2></div><div className="public-feature-grid"><article><span>01 · PLAN</span><h3>Know what’s next</h3><p>Bring deadlines, weekly sessions, and a realistic study plan into view.</p></article><article><span>02 · PRACTICE</span><h3>Learn by doing</h3><p>Turn notes into recall cards and revisit topics that need another look.</p></article><article><span>03 · NOTICE</span><h3>See your progress</h3><p>Track focus time, quiz results, and weekly goals—without the pressure.</p></article></div></section>
-    <footer className="public-footer"><span>studyspace · made for the work ahead</span><button onClick={onGetStarted}>Get started <Icon name="arrow" size={15} /></button></footer>
+    <footer className="public-footer"><span>studyline · made for the work ahead</span><button onClick={onGetStarted}>Get started <Icon name="arrow" size={15} /></button></footer>
   </main>;
 }
 
@@ -250,7 +250,7 @@ function AuthExperience({
       <section className="auth-story" aria-labelledby="auth-story-heading">
         <div className="auth-story-topline">
           <span className="auth-brand-mark"><Icon name="learn" size={21} /></span>
-          <span className="auth-brand-name">study<span>space</span></span>
+          <span className="auth-brand-name">study<span>line</span></span>
         </div>
         <div className="auth-story-copy">
           <p className="auth-eyebrow">A LITTLE SPACE TO THINK</p>
@@ -269,7 +269,7 @@ function AuthExperience({
       <section className="auth-panel" aria-labelledby="auth-heading">
         <div className="auth-mobile-brand">
           <span className="auth-brand-mark"><Icon name="learn" size={20} /></span>
-          <span className="auth-brand-name">study<span>space</span></span>
+          <span className="auth-brand-name">study<span>line</span></span>
         </div>
         <div className="auth-panel-content">
           <button className="auth-back" type="button" onClick={onBack}>← Back to home</button>
@@ -294,7 +294,7 @@ function AuthExperience({
             </button>
           </form>
           <p className="auth-switch">
-            {mode === 'login' ? 'New to StudySpace?' : 'Already have an account?'}{' '}
+            {mode === 'login' ? 'New to Studyline?' : 'Already have an account?'}{' '}
             <button type="button" disabled={submitting} onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
               {mode === 'login' ? 'Create an account' : 'Sign in'}
             </button>
@@ -463,7 +463,7 @@ function App() {
       setAuthUser(null);
       setAuthChecked(true);
       if (errorStatus(sessionError) !== 401) {
-        setAuthError(sessionError instanceof Error ? sessionError.message : 'Could not connect to StudySpace. Try again.');
+        setAuthError(sessionError instanceof Error ? sessionError.message : 'Could not connect to Studyline. Try again.');
       }
     });
     return () => { current = false; };
@@ -711,9 +711,9 @@ function App() {
       style={appearanceStyle}
     >
       <aside className="sidebar" aria-label="Main navigation">
-        <button className="brand" type="button" onClick={handleHomeClick} aria-label="StudySpace home">
+        <button className="brand" type="button" onClick={handleHomeClick} aria-label="Studyline home">
           <span className="brand-mark"><Icon name="learn" size={22} /></span>
-          <span className="brand-name">study<span>space</span></span>
+          <span className="brand-name">study<span>line</span></span>
         </button>
 
         <div className="nav-label">STUDY MENU</div>
@@ -768,7 +768,7 @@ function App() {
                     <input aria-label="Gemini API key" type={showGeminiApiKey ? 'text' : 'password'} autoComplete="off" maxLength={256} placeholder="Paste your API key" value={geminiApiKey} onChange={(event) => setGeminiApiKey(event.target.value)} />
                     <button className="text-action" type="button" aria-label={showGeminiApiKey ? 'Hide Gemini API key' : 'Show Gemini API key'} aria-pressed={showGeminiApiKey} onClick={() => setShowGeminiApiKey((visible) => !visible)}>{showGeminiApiKey ? 'Hide' : 'Show'}</button>
                   </div></label>
-                  <p>Your key stays in this browser and is sent to the StudySpace server only when you request a Gemini feature. Study-plan details or saved note excerpts and review topics are sent to Google Gemini. Without a key, the built-in helper is used.</p>
+                  <p>Your key stays in this browser and is sent to the Studyline server only when you request a Gemini feature. Study-plan details or saved note excerpts and review topics are sent to Google Gemini. Without a key, the built-in helper is used.</p>
                   {geminiApiKey && <button className="text-action gemini-key-remove" type="button" onClick={() => { setGeminiApiKey(''); setShowGeminiApiKey(false); }}>Remove API key</button>}
                 </section>
               </div>
