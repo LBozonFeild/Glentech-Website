@@ -177,9 +177,10 @@ describe('Studyline user journeys', () => {
     await renderApp();
 
     await user.click(screen.getByRole('button', { name: 'Take a feature tour' }));
-    expect(screen.getByRole('dialog', { name: 'Your daily home' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /Find a next step/ }));
-    expect(screen.getByRole('dialog', { name: 'Keep subjects organised' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Studyline feature tour' })).toBeTruthy();
+    expect(screen.getByText(/Click “Add subject”/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
   });
 

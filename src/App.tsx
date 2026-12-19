@@ -36,14 +36,14 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
   { id: 'progress', label: 'Progress', icon: 'chart' },
 ];
 
-const tutorialSteps: Array<{ screen: Screen; target: string; title: string; description: string; button: string; purpose: string }> = [
-  { screen: 'today', target: 'today-plan', title: 'Your daily home', description: 'See what is coming up, get a suggested study plan, and jump straight into a task, subject, or review.', button: 'Find a next step', purpose: 'Suggests what to study based on your time, open work, and quiz history.' },
-  { screen: 'subjects', target: 'subjects-add', title: 'Keep subjects organised', description: 'Add classes, set exam dates and weekly goals, and keep related work together.', button: 'Add subject', purpose: 'Adds a CAIE O Level subject with its exam date, goal, and color.' },
-  { screen: 'work', target: 'work-add', title: 'Plan your work and week', description: 'Track homework, revision, tests, projects, coaching, and school times.', button: 'Add to my work', purpose: 'Saves a task with its subject, deadline, priority, and estimated time.' },
-  { screen: 'learn', target: 'learn-add-note', title: 'Notes and practice', description: 'Save revision notes, make flashcards, and practise with quizzes. Gemini study help is optional in Settings.', button: 'Add note', purpose: 'Saves your own revision material under a subject.' },
-  { screen: 'focus', target: 'focus-start', title: 'Focus sessions', description: 'Choose a subject or task, run a timer, then save the time you studied.', button: 'Start focus timer', purpose: 'Begins tracking a study session against the selected subject or task.' },
-  { screen: 'progress', target: 'progress-score', title: 'Track your progress', description: 'Review study time, quiz history, and grades. Add assessments to see weighted summaries.', button: 'Save score', purpose: 'Adds an assessment result and its course weight.' },
-  { screen: 'today', target: 'account-settings', title: 'Make Studyline yours', description: 'Use profile Settings to change the theme, accent, and reading preferences, manage Gemini, or sign out.', button: 'Settings', purpose: 'Opens appearance, accessibility, and optional Gemini study-coach settings.' },
+const tutorialSteps: Array<{ screen: Screen; target: string; title: string; description: string }> = [
+  { screen: 'today', target: 'today-plan', title: 'Your daily home', description: 'Click “Find a next step” to get a study suggestion based on your available time, open work, and quiz history.' },
+  { screen: 'subjects', target: 'subjects-add', title: 'Keep subjects organised', description: 'Click “Add subject” to add a CAIE O Level class with its exam date, weekly goal, and color.' },
+  { screen: 'work', target: 'work-add', title: 'Plan your work and week', description: 'Click “Add to my work” to save a task with its subject, deadline, priority, and estimated time. Coaching and school times help flag conflicts.' },
+  { screen: 'learn', target: 'learn-add-note', title: 'Notes and practice', description: 'Click “Add note” to save revision material. Use flashcards and quizzes to practise; Gemini study help is optional in Settings.' },
+  { screen: 'focus', target: 'focus-start', title: 'Focus sessions', description: 'Click “Start focus timer” to track a session for the selected subject or task, then save the time you studied.' },
+  { screen: 'progress', target: 'progress-score', title: 'Track your progress', description: 'Click “Save score” to add an assessment. Study time, quiz history, and weighted grades are tracked here.' },
+  { screen: 'today', target: 'account-settings', title: 'Make Studyline yours', description: 'Click “Settings” to change the theme, accent, and reading preferences, manage Gemini, or sign out.' },
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
@@ -912,13 +912,10 @@ function App() {
             ? Math.max(12, viewportWidth - cardWidth - 12)
             : 12;
           return { top, left, right: 'auto', bottom: 'auto', width: cardWidth };
-        })() : undefined} role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
+        })() : undefined} role="dialog" aria-modal="true" aria-label="Studyline feature tour" aria-describedby="tutorial-description">
           <div className="tutorial-card-topline"><span>STUDYLINE TOUR · {tutorialStep + 1} OF {tutorialSteps.length}</span><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
           <div className="tutorial-progress"><span style={{ width: `${((tutorialStep + 1) / tutorialSteps.length) * 100}%` }} /></div>
-          <h2 id="tutorial-title">{tutorialSteps[tutorialStep].title}</h2>
           <div className="tutorial-description-box"><p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p></div>
-          <div className="tutorial-action-purpose"><strong>{tutorialSteps[tutorialStep].button}</strong><span>{tutorialSteps[tutorialStep].purpose}</span></div>
-          <p className="tutorial-click-hint">Click the highlighted button on the screen to continue.</p>
           <div className="tutorial-actions">
             <button type="button" className="button button-quiet button-small" onClick={() => setTutorialStep(null)}>Skip tour</button>
             <div><button type="button" className="button button-quiet button-small" onClick={() => moveTutorial(-1)} disabled={tutorialStep === 0}>Back</button></div>
