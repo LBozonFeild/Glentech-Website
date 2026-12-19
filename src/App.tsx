@@ -1227,7 +1227,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
             <label className="field"><span>Priority</span><select name="priority" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
             <label className="field"><span>Estimated time</span><select name="estimatedMinutes" defaultValue="20"><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option></select></label>
             <label className="field"><span>Study date <em>(optional)</em></span><input name="plannedDate" type="date" aria-describedby="planned-slot-help" /></label>
-            <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" aria-describedby="planned-slot-help" /></label>
+            <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" step={60} aria-describedby="planned-slot-help" /></label>
             <button data-tour-target="work-add" className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
           </div>
           <p className="form-hint" id="planned-slot-help">Add your school end time and recurring lessons in Coaching times. School warnings check only whether a planned task ends between 7:00 AM and school end; plans are still saved.</p>
@@ -1242,8 +1242,8 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
             <label className="field"><span>Session name</span><input name="coachingTitle" placeholder="e.g. Math coaching" maxLength={80} required /></label>
             <label className="field"><span>Subject <em>(optional)</em></span><select name="coachingSubjectId" defaultValue=""><option value="">No subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
             <label className="field"><span>Day</span><select name="dayOfWeek" defaultValue="" required><option value="" disabled>Choose a day</option>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => <option value={index} key={day}>{day}</option>)}</select></label>
-            <label className="field"><span>Starts</span><input name="startTime" type="time" required /></label>
-            <label className="field"><span>Ends</span><input name="endTime" type="time" required /></label>
+            <label className="field"><span>Starts</span><input name="startTime" type="time" step={60} required /></label>
+            <label className="field"><span>Ends</span><input name="endTime" type="time" step={60} required /></label>
             <button className="button button-primary" type="submit" disabled={coachingSaving}><Icon name="plus" size={17} />{coachingSaving ? 'Adding…' : 'Add time'}</button>
           </div>
         </form>
@@ -1286,7 +1286,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
                 })}
               </div>
             </fieldset>
-            <label className="field"><span>School ends</span><input type="time" value={schoolEndTime} onChange={(event) => setSchoolEndTime(event.target.value)} required={schoolDays.length > 0} /></label>
+            <label className="field"><span>School ends</span><input type="time" step={60} value={schoolEndTime} onChange={(event) => setSchoolEndTime(event.target.value)} required={schoolDays.length > 0} /></label>
             <button className="button button-primary" type="submit" disabled={schoolSaving || (schoolDays.length === 0 && schoolSessions.length === 0)}>
               <Icon name="plus" size={17} />{schoolSaving ? 'Saving…' : schoolDays.length === 0 && schoolSessions.length > 0 ? 'Clear school times' : 'Save school times'}
             </button>
