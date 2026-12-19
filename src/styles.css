@@ -2130,7 +2130,7 @@ html, body, .app-shell { background: #30463b; }
 .profile-menu-panel > .logout-button { justify-content: center; width: 100%; }
 .topbar-actions:empty { display: none; }
 @media (max-width: 620px) {
-  .profile-menu { align-self: center; display: block; flex: 0 0 38px; order: -1; }
+  .profile-menu { align-self: center; display: block; flex: 0 0 38px; order: 1; }
   .profile-menu > .sidebar-profile { display: flex; border: 0; margin: 0; min-height: 44px; padding: 0; width: 38px; }
   .profile-menu-panel { bottom: calc(100% + 14px); left: 10px; max-height: calc(100dvh - 95px); position: fixed; right: 10px; width: auto; }
 }
