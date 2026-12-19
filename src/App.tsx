@@ -916,7 +916,7 @@ function App() {
           <div className="tutorial-progress"><span style={{ width: `${((tutorialStep + 1) / tutorialSteps.length) * 100}%` }} /></div>
           <p className="tutorial-section">{pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
           <h2 id="tutorial-title">{tutorialSteps[tutorialStep].title}</h2>
-          <p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p>
+          <div className="tutorial-description-box"><p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p></div>
           <details className="tutorial-control-guide">
             <summary>Show what the other controls do</summary>
             <ul>{tutorialSteps[tutorialStep].controls.map(({ button, purpose }) => <li key={button}><strong>{button}</strong><span>{purpose}</span></li>)}</ul>
