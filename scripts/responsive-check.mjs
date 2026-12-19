@@ -96,9 +96,29 @@ try {
   assert.equal(await page.getByLabel('Handle / username').count(), 1, 'sign-in uses the handle field');
   for (const width of widths) {
     await page.setViewportSize({ width, height: 721 });
+    if ([317, 683].includes(width)) await page.screenshot({ path: `.arena/visual-check/sign-in-${width}.png`, fullPage: true });
     await assertLayout(page, width, 'sign-in');
     const form = await page.locator('.auth-panel').boundingBox();
     assert.ok(form && form.width <= width, `${width}px sign-in panel exceeds the viewport`);
+    const authParts = await page.evaluate(() => {
+      const brand = document.querySelector('.auth-mobile-brand');
+      const content = document.querySelector('.auth-panel-content');
+      const story = document.querySelector('.auth-story');
+      return {
+        brandDisplay: brand ? getComputedStyle(brand).display : 'missing',
+        brandLeft: brand?.getBoundingClientRect().left ?? 0,
+        brandBottom: brand?.getBoundingClientRect().bottom ?? 0,
+        contentLeft: content?.getBoundingClientRect().left ?? 0,
+        contentTop: content?.getBoundingClientRect().top ?? 0,
+        storyDisplay: story ? getComputedStyle(story).display : 'missing',
+      };
+    });
+    if (width <= 860) {
+      assert.notEqual(authParts.brandDisplay, 'none', `${width}px sign-in displays its mobile brand`);
+      assert.equal(authParts.storyDisplay, 'none', `${width}px sign-in hides the desktop story panel`);
+      assert.ok(Math.abs(authParts.brandLeft - authParts.contentLeft) <= 2, `${width}px sign-in brand aligns with the form`);
+      assert.ok(authParts.brandBottom < authParts.contentTop, `${width}px sign-in brand sits above the form`);
+    }
   }
   console.log(`Sign-in page: fits all ${widths.length} irregular widths.`);
 

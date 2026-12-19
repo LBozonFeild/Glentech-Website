@@ -2056,11 +2056,11 @@ html, body, .app-shell { background: #30463b; }
 .auth-mobile-brand { display: none; }
 
 @media (max-width: 860px) {
-  .auth-shell { background: #fffdf7; display: block; }
+  .auth-shell { background: #fffdf7; display: block; overflow-x: hidden; overflow-y: auto; }
   .auth-story { display: none; }
-  .auth-panel { box-shadow: none; min-height: 100vh; min-height: 100dvh; padding: max(30px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); }
-  .auth-panel-content { max-width: 420px; }
-  .auth-mobile-brand { display: flex; margin: 0 auto 46px; max-width: 420px; }
+  .auth-panel { align-items: center; box-shadow: none; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: max(30px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); }
+  .auth-panel-content { margin: 0 auto; max-width: 420px; }
+  .auth-mobile-brand { display: flex; margin: 0 auto 34px; max-width: 420px; width: 100%; }
   .auth-mobile-brand .auth-brand-name { color: #334435; }
   .auth-mobile-brand .auth-brand-name span { color: #75816b; }
 }
