@@ -896,16 +896,31 @@ function App() {
             <div className="tutorial-shade" style={{ top, left: right, width: `calc(100vw - ${right}px)`, height: bottom - top }} />
           </>;
         })() : <div className="tutorial-shade tutorial-shade-full" />}
-        <section className={`tutorial-card ${tutorialTargetRect && tutorialTargetRect.top > window.innerHeight / 2 ? 'tutorial-card-placement-top' : ''}`} role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
+        <section className="tutorial-card" style={tutorialTargetRect ? (() => {
+          const viewportWidth = window.innerWidth;
+          const viewportHeight = window.innerHeight;
+          const cardHeight = 220;
+          const cardWidth = Math.min(360, viewportWidth - 24);
+          const roomBelow = viewportHeight - (tutorialTargetRect.top + tutorialTargetRect.height);
+          const top = roomBelow >= cardHeight + 24
+            ? tutorialTargetRect.top + tutorialTargetRect.height + 16
+            : tutorialTargetRect.top >= cardHeight + 24
+              ? tutorialTargetRect.top - cardHeight - 16
+              : tutorialTargetRect.top > viewportHeight / 2 ? 12 : Math.max(12, viewportHeight - cardHeight - 12);
+          const left = tutorialTargetRect.left + tutorialTargetRect.width / 2 < viewportWidth / 2
+            ? Math.max(12, viewportWidth - cardWidth - 12)
+            : 12;
+          return { top, left, right: 'auto', bottom: 'auto', width: cardWidth };
+        })() : undefined} role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
           <div className="tutorial-card-topline"><span>STUDYLINE TOUR · {tutorialStep + 1} OF {tutorialSteps.length}</span><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
           <div className="tutorial-progress"><span style={{ width: `${((tutorialStep + 1) / tutorialSteps.length) * 100}%` }} /></div>
           <p className="tutorial-section">{pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
           <h2 id="tutorial-title">{tutorialSteps[tutorialStep].title}</h2>
           <p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p>
-          <section className="tutorial-control-guide" aria-label="Important controls and what they do">
-            <h3>Useful controls</h3>
+          <details className="tutorial-control-guide">
+            <summary>Show what the other controls do</summary>
             <ul>{tutorialSteps[tutorialStep].controls.map(({ button, purpose }) => <li key={button}><strong>{button}</strong><span>{purpose}</span></li>)}</ul>
-          </section>
+          </details>
           <p className="tutorial-click-hint">Click the highlighted button on the screen to continue.</p>
           <div className="tutorial-actions">
             <button type="button" className="button button-quiet button-small" onClick={() => setTutorialStep(null)}>Skip tour</button>
