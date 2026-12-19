@@ -741,7 +741,6 @@ function App() {
             <span className="profile-dot" aria-hidden="true" />
           </summary>
           <div className="profile-menu-panel">
-            <div className="profile-menu-status"><span className="status-dot" /> Private student space</div>
             <details className="display-settings">
               <summary className="button button-quiet button-small">Settings</summary>
               <div className="display-settings-panel">
