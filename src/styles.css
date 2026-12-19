@@ -2092,3 +2092,14 @@ html, body, .app-shell { background: #30463b; }
 .public-demo-link { background: transparent; border: 0; color: var(--public-green); cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; padding: 9px 0; white-space: nowrap; }.public-demo-link:hover { color: #243f32; text-decoration: underline; }.public-demo-link:disabled { cursor: wait; opacity: .65; }.public-error { background: #fff0ed; border-left: 3px solid #b64d38; color: #873522 !important; font-size: 13px !important; margin: 0 0 18px !important; padding: 10px 13px; }
 @media(max-width:760px) { .public-nav nav { gap: 12px; } }
 .app-shell .exam-countdown-copy small { color: var(--theme-label); font-size: 10px; line-height: 1.4; }
+
+/* Content-card layouts are capped at two columns; avoid three-up card rows. */
+.stats-grid,
+.progress-stats,
+.subject-grid,
+.public-feature-grid,
+.app-shell .topic-practice-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 540px) {
+  .public-feature-grid,
+  .app-shell .topic-practice-list { grid-template-columns: minmax(0, 1fr); }
+}
