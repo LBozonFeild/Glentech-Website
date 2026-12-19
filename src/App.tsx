@@ -36,14 +36,14 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
   { id: 'progress', label: 'Progress', icon: 'chart' },
 ];
 
-const tutorialSteps: Array<{ screen: Screen; title: string; description: string }> = [
-  { screen: 'today', title: 'Your daily home', description: 'See what is coming up, get a suggested study plan, and jump straight into a task, subject, or review.' },
-  { screen: 'subjects', title: 'Keep subjects organised', description: 'Add your classes, set exam dates and weekly study goals, then open each subject’s related work.' },
-  { screen: 'work', title: 'Plan your work and week', description: 'Track homework, revision, tests, and projects. Add coaching times and your school schedule so deadlines are easier to plan around.' },
-  { screen: 'learn', title: 'Notes and practice', description: 'Save subject notes, review quiz results, and create practice questions from your notes. Add a Gemini key in Settings for connected AI study help.' },
-  { screen: 'focus', title: 'Focus sessions', description: 'Choose a subject or task, run a focus timer, and save the time you actually studied.' },
-  { screen: 'progress', title: 'Track your progress', description: 'Review study time, quiz history, and grades. Add assessments to see weighted grade summaries.' },
-  { screen: 'today', title: 'Make Studyline yours', description: 'Open your profile menu for Settings: change themes and accent colors, adjust reading preferences, manage your optional Gemini key, or sign out.' },
+const tutorialSteps: Array<{ screen: Screen; title: string; description: string; controls: Array<{ button: string; purpose: string }> }> = [
+  { screen: 'today', title: 'Your daily home', description: 'See what is coming up, get a suggested study plan, and jump straight into a task, subject, or review.', controls: [{ button: 'View all work', purpose: 'Open the full task list and weekly schedule.' }, { button: 'Find a next step', purpose: 'Use your available time, open tasks, and quiz history to suggest what to study next.' }, { button: 'Review', purpose: 'Go directly from an upcoming exam to that subject’s notes and practice.' }] },
+  { screen: 'subjects', title: 'Keep subjects organised', description: 'Add your classes, set exam dates and weekly study goals, then open each subject’s related work.', controls: [{ button: 'Add subject', purpose: 'Add a CAIE O Level subject with its exam date, goal, and color.' }, { button: 'Arrow on a subject card', purpose: 'Filter My Work to tasks for that subject.' }] },
+  { screen: 'work', title: 'Plan your work and week', description: 'Track homework, revision, tests, and projects. Add coaching times and your school schedule so deadlines are easier to plan around.', controls: [{ button: 'Add to my work', purpose: 'Save a task with a subject, deadline, priority, and estimated time.' }, { button: 'Add time', purpose: 'Add a recurring coaching session so schedule conflicts can be flagged.' }, { button: 'Save school times', purpose: 'Record school days and hours to help identify timing conflicts.' }] },
+  { screen: 'learn', title: 'Notes and practice', description: 'Save subject notes, review quiz results, and create practice questions from your notes. Add a Gemini key in Settings for connected AI study help.', controls: [{ button: 'Add note', purpose: 'Save your own revision material under a subject.' }, { button: 'Flashcards / practice controls', purpose: 'Recall note content or build a quiz, then save the result to your history.' }, { button: 'Gemini study coach', purpose: 'Optional: use your own key for note-grounded question generation and study coaching.' }] },
+  { screen: 'focus', title: 'Focus sessions', description: 'Choose a subject or task, run a focus timer, and save the time you actually studied.', controls: [{ button: 'Start focus timer', purpose: 'Begin tracking a study session against the selected subject or task.' }, { button: 'Finish session', purpose: 'Save elapsed study time to your history; discard if you do not want to log it.' }] },
+  { screen: 'progress', title: 'Track your progress', description: 'Review study time, quiz history, and grades. Add assessments to see weighted grade summaries.', controls: [{ button: 'Save score', purpose: 'Add an assessment result and its course weight.' }, { button: 'Update estimate', purpose: 'Calculate the score needed across remaining course weight for your target.' }] },
+  { screen: 'today', title: 'Make Studyline yours', description: 'Open your profile menu for Settings: change themes and accent colors, adjust reading preferences, manage your optional Gemini key, or sign out.', controls: [{ button: 'Theme / Accent color', purpose: 'Change the app’s appearance and highlight color.' }, { button: 'Large text / High contrast / Dyslexia-friendly font', purpose: 'Adjust reading and contrast preferences, saved in this browser.' }, { button: 'Sign out', purpose: 'End your current Studyline session.' }] },
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
@@ -847,6 +847,10 @@ function App() {
           <p className="tutorial-section">{pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
           <h2 id="tutorial-title">{tutorialSteps[tutorialStep].title}</h2>
           <p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p>
+          <section className="tutorial-control-guide" aria-label="Important controls and what they do">
+            <h3>Useful controls</h3>
+            <ul>{tutorialSteps[tutorialStep].controls.map(({ button, purpose }) => <li key={button}><strong>{button}</strong><span>{purpose}</span></li>)}</ul>
+          </section>
           <div className="tutorial-actions">
             <button type="button" className="button button-quiet button-small" onClick={() => setTutorialStep(null)}>Skip tour</button>
             <div><button type="button" className="button button-quiet button-small" onClick={() => moveTutorial(-1)} disabled={tutorialStep === 0}>Back</button><button type="button" className="button button-primary button-small" onClick={() => moveTutorial(1)}>{tutorialStep === tutorialSteps.length - 1 ? 'Finish tour' : 'Next'}</button></div>

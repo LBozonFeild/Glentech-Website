@@ -2140,7 +2140,7 @@ html, body, .app-shell { background: #30463b; }
 
 .tutorial-launch { justify-content: center; width: 100%; }
 .tutorial-backdrop { align-items: center; background: rgba(25, 27, 23, .48); display: flex; inset: 0; justify-content: center; padding: 20px; position: fixed; z-index: 1000; }
-.tutorial-card { background: var(--theme-sheet, #fffaf2); border: 1px solid var(--theme-edge, var(--line)); border-radius: 18px; box-shadow: 0 24px 70px rgba(17, 22, 17, .25); color: var(--theme-ink, #38352d); max-width: 480px; padding: 24px; width: min(100%, 480px); }
+.tutorial-card { background: var(--theme-sheet, #fffaf2); border: 1px solid var(--theme-edge, var(--line)); border-radius: 18px; box-shadow: 0 24px 70px rgba(17, 22, 17, .25); color: var(--theme-ink, #38352d); max-height: calc(100dvh - 40px); max-width: 480px; overflow-y: auto; padding: 24px; width: min(100%, 480px); }
 .tutorial-card-top { align-items: center; color: var(--theme-muted, #716e62); display: flex; font-size: 10px; font-weight: 750; justify-content: space-between; letter-spacing: .1em; }
 .tutorial-close { background: transparent; border: 0; border-radius: 7px; color: inherit; cursor: pointer; font-size: 24px; height: 32px; line-height: 1; width: 32px; }
 .tutorial-close:hover { background: var(--theme-soft, #f3f0e7); }
@@ -2157,3 +2157,9 @@ html, body, .app-shell { background: #30463b; }
   .tutorial-actions { align-items: stretch; flex-direction: column-reverse; gap: 8px; }
   .tutorial-actions > div { justify-content: flex-end; }
 }
+.tutorial-control-guide { background: var(--theme-soft, #f3f0e7); border: 1px solid var(--theme-edge, var(--line)); border-radius: 11px; margin-top: 17px; padding: 13px 14px; }
+.tutorial-control-guide h3 { color: var(--theme-ink, #38352d); font-size: 11px; letter-spacing: .02em; margin: 0 0 9px; }
+.tutorial-control-guide ul { display: grid; gap: 9px; list-style: none; margin: 0; padding: 0; }
+.tutorial-control-guide li { display: grid; gap: 2px; }
+.tutorial-control-guide li strong { color: var(--accent-dark, #35614d); font-size: 11px; }
+.tutorial-control-guide li span { color: var(--theme-muted, #716e62); font-size: 11px; line-height: 1.5; }
