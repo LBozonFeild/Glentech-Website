@@ -171,6 +171,8 @@ export interface StudyPlan {
   kind: 'recommendation' | 'empty';
   task: Pick<Task, 'id' | 'title' | 'subjectId' | 'subjectName' | 'subjectColor' | 'dueAt' | 'priority' | 'estimatedMinutes'> | null;
   suggestedMinutes: number | null;
+  planItems?: Array<{ task: Pick<Task, 'id' | 'title' | 'subjectId' | 'subjectName' | 'subjectColor' | 'dueAt' | 'priority' | 'estimatedMinutes'>; minutes: number }>;
+  totalPlannedMinutes?: number;
   practiceTopic?: string | null;
   aiGuidance?: string | null;
   aiNotice?: string;
