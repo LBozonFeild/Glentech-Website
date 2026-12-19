@@ -1,4 +1,4 @@
-import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GeneratedPracticeSet, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
+import type { AuthUser, CoachingSession, FocusSession, FocusStartInput, FocusStartResult, FocusFinishInput, GeneratedPracticeSet, TeachBackFeedback, NoteExplanation, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType } from './types';
 
 export interface AuthResult {
   user: AuthUser;
@@ -113,7 +113,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = responseText ? JSON.parse(responseText) as unknown : {};
   } catch {
     const detail = response.headers.get('content-type')?.includes('text/html')
-      ? 'The server returned a web page instead of API JSON; check that the /api proxy is running.'
+      ? response.status === 502
+        ? 'The API gateway returned an HTML 502 before the app could send its JSON response. Retry once; if it continues, the API function may be timing out.'
+        : 'The server returned a web page instead of API JSON; check that the /api proxy is running.'
       : 'The server returned an invalid response instead of API JSON.';
     const error = new Error(`${method} ${path} failed with HTTP ${response.status}. ${detail}`);
     Object.assign(error, { status: response.status });
@@ -196,4 +198,8 @@ export const api = {
     request<PracticeFocus>('/api/assistant/practice-focus', { method: 'POST', body: JSON.stringify(input) }),
   practiceFromNotes: (input: { subjectId: string; geminiApiKey: string }) =>
     request<GeneratedPracticeSet>('/api/assistant/practice-from-notes', { method: 'POST', body: JSON.stringify(input) }),
+  explainNote: (input: { subjectId: string; noteId: string; geminiApiKey: string }) =>
+    request<NoteExplanation>('/api/assistant/explain-note', { method: 'POST', body: JSON.stringify(input) }),
+  teachBack: (input: { subjectId: string; noteTitle: string; response: string; geminiApiKey: string }) =>
+    request<TeachBackFeedback>('/api/assistant/teach-back', { method: 'POST', body: JSON.stringify(input) }),
 };

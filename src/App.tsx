@@ -5,7 +5,7 @@ import 'driver.js/dist/driver.css';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { api } from './api';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json';
-import type { CoachingSession, FocusSession, GeneratedPracticeSet, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
+import type { CoachingSession, FocusSession, GeneratedPracticeSet, TeachBackFeedback, NoteExplanation, GradeItem, GradeSummary, Note, PracticeFocus, Progress, QuizAttempt, SchoolSession, StudyPlan, Subject, Task, TaskPriority, TaskType, AuthUser } from './types';
 
 type Screen = 'today' | 'subjects' | 'work' | 'learn' | 'focus' | 'progress';
 type AuthMode = 'login' | 'register';
@@ -939,7 +939,7 @@ function App() {
             )}
             {screen === 'subjects' && <SubjectsScreen subjects={subjects} tasks={tasks} onCreate={createSubject} onOpenWork={(id) => { setFilterSubject(id); setScreen('work'); }} />}
             {screen === 'work' && <WorkScreen subjects={subjects} tasks={tasks} coachingSessions={coachingSessions} schoolSessions={schoolSessions} filterSubject={filterSubject} onFilterSubject={setFilterSubject} onCreate={createTask} onCreateCoaching={createCoachingSession} onSaveSchoolSchedule={saveSchoolSchedule} onDeleteCoaching={deleteCoachingSession} onToggle={updateTask} />}
-            {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} geminiApiKey={geminiApiKey} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} onPracticeFromNotes={requestPracticeFromNotes} />}
+            {screen === 'learn' && <LearnScreen subjects={subjects} notes={notes} attempts={attempts} selectedSubject={learnSubject} geminiApiKey={geminiApiKey} onSelectedSubject={setLearnSubject} onCreateNote={createNote} onSaveAttempt={saveAttempt} onRequestPractice={requestPracticeFocus} onPracticeFromNotes={requestPracticeFromNotes} onTeachBack={(input) => api.teachBack({ ...input, geminiApiKey })} onExplainNote={(input) => api.explainNote({ ...input, geminiApiKey })} onRequestStudyPlan={requestStudyPlan} />}
             {screen === 'focus' && <FocusScreen subjects={subjects} tasks={tasks} sessions={focusSessions} activeFocus={activeFocus} elapsedSeconds={activeFocus ? Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)) : 0} onStart={startFocusSession} onFinish={() => void finishFocusSession()} onDiscard={discardFocusSession} />}
             {screen === 'progress' && <ProgressScreen progress={progress} attempts={attempts} subjects={subjects} grades={grades} focusSessions={focusSessions} onCreateGrade={createGrade} onDeleteGrade={deleteGrade} onGetGradeSummary={getGradeSummary} />}
           </div>
@@ -1428,17 +1428,29 @@ function matchReviewedQuestions(questions: QuizQuestion[], focusTopic: string | 
   });
 }
 
-function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey, onSelectedSubject, onCreateNote, onSaveAttempt, onRequestPractice, onPracticeFromNotes }: {
+function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey, onSelectedSubject, onCreateNote, onSaveAttempt, onRequestPractice, onPracticeFromNotes, onTeachBack, onExplainNote, onRequestStudyPlan }: {
   subjects: Subject[]; notes: Note[]; attempts: QuizAttempt[]; selectedSubject: string; geminiApiKey: string; onSelectedSubject: (id: string) => void;
   onCreateNote: (input: { subjectId: string; title: string; body: string; tags?: string }) => Promise<void>;
   onSaveAttempt: (input: { subjectId: string; topic: string; score: number; totalQuestions: number; missedTopics: string }) => Promise<void>;
   onRequestPractice: (input: { subjectId: string; topic?: string }) => Promise<PracticeFocus>;
   onPracticeFromNotes: (subjectId: string) => Promise<GeneratedPracticeSet>;
+  onTeachBack: (input: { subjectId: string; noteTitle: string; response: string }) => Promise<TeachBackFeedback>;
+  onExplainNote: (input: { subjectId: string; noteId: string }) => Promise<NoteExplanation>;
+  onRequestStudyPlan: () => Promise<void>;
 }) {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [quizResult, setQuizResult] = useState<{ score: number; total: number; timedOut: boolean } | null>(null);
   const [quizError, setQuizError] = useState('');
   const [quizSaving, setQuizSaving] = useState(false);
+  const [teachBackText, setTeachBackText] = useState('');
+  const [teachBackNoteTitle, setTeachBackNoteTitle] = useState('');
+  const [explanation, setExplanation] = useState<NoteExplanation | null>(null);
+  const [explanationNoteId, setExplanationNoteId] = useState('');
+  const [explanationLoading, setExplanationLoading] = useState(false);
+  const [explanationError, setExplanationError] = useState('');
+  const [teachBackLoading, setTeachBackLoading] = useState(false);
+  const [teachBackError, setTeachBackError] = useState('');
+  const [teachBackFeedback, setTeachBackFeedback] = useState<TeachBackFeedback | null>(null);
   const [practiceLoading, setPracticeLoading] = useState(false);
   const [practiceTopic, setPracticeTopic] = useState('');
   const [practiceFocus, setPracticeFocus] = useState<PracticeFocus | null>(null);
@@ -1560,7 +1572,20 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
       setHardDeadline(null);
       setTimeExpired(false);
     } catch (error) {
-      setQuizError(error instanceof Error ? error.message : 'Could not generate questions from your notes.');
+      const note = currentNotes[0];
+      if (note) {
+        try {
+          const fallback = await onExplainNote({ subjectId: selected.id, noteId: note.id });
+          setExplanation(fallback);
+          setExplanationNoteId(note.id);
+          setExplanationError('');
+          setQuizError(`Could not generate the quiz (${error instanceof Error ? error.message : 'request failed'}). Showing an explanation of “${note.title}” instead.`);
+        } catch (fallbackError) {
+          setQuizError(`${error instanceof Error ? error.message : 'Could not generate questions from your notes.'} The note-explanation fallback also failed: ${fallbackError instanceof Error ? fallbackError.message : 'try again later.'}`);
+        }
+      } else {
+        setQuizError(error instanceof Error ? error.message : 'Could not generate questions from your notes.');
+      }
     } finally {
       setPracticeLoading(false);
     }
@@ -1574,6 +1599,24 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
     setHardDeadline(Date.now() + 60_000);
     setHardStarted(true);
     setQuizError('');
+  }
+
+  async function explainNote(note: Note) {
+    if (!selected) return;
+    setExplanationLoading(true); setExplanationError(''); setExplanation(null); setExplanationNoteId(note.id);
+    try { setExplanation(await onExplainNote({ subjectId: selected.id, noteId: note.id })); }
+    catch (error) { setExplanationError(error instanceof Error ? error.message : 'Could not explain this note. Try again.'); }
+    finally { setExplanationLoading(false); }
+  }
+
+  async function submitTeachBack(note: Note) {
+    if (!selected || !teachBackText.trim()) return;
+    setTeachBackLoading(true); setTeachBackError(''); setTeachBackFeedback(null);
+    try {
+      setTeachBackFeedback(await onTeachBack({ subjectId: selected.id, noteTitle: note.title, response: teachBackText.trim() }));
+    } catch (error) {
+      setTeachBackError(error instanceof Error ? error.message : 'Could not get feedback. Try again.');
+    } finally { setTeachBackLoading(false); }
   }
 
   async function submitQuiz() {
@@ -1630,7 +1673,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
                 </>}
                 {currentNotes.length > 1 && <button className="text-action" type="button" onClick={() => { setFlashcardFlipped(false); setFlashcardIndex((index) => (index + 1) % currentNotes.length); }}>Skip <Icon name="arrow" size={14} /></button>}
               </div>
-            </div> : !flashcardMode && currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : !flashcardMode && <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p></article>)}</div>}
+            </div> : !flashcardMode && currentNotes.length === 0 && !showNoteForm ? <EmptyState title="No notes for this subject yet" copy="Add a short study note to make this space yours." /> : !flashcardMode && <div className="notes-list">{currentNotes.map((note) => <article className="note-card" key={note.id}><div className="note-card-heading"><span className="note-icon"><Icon name="book" size={17} /></span><div><h3>{note.title}</h3><small>{note.tags || selected.name}</small></div></div><p>{note.body}</p><button className="button button-quiet button-small" type="button" disabled={!geminiApiKey.trim() || explanationLoading} onClick={() => void explainNote(note)}>{explanationLoading && explanationNoteId === note.id ? 'Explaining…' : 'Explain this note with Gemini'}</button>{explanationNoteId === note.id && explanationError && <p className="form-error" role="alert">{explanationError}</p>}{explanationNoteId === note.id && explanation && <div className="teachback-feedback" role="status"><h4>Explanation · {explanation.noteTitle}</h4><p>{explanation.explanation}</p><small>AI can make mistakes. Check this against your saved note.</small></div>}</article>)}</div>}
           </section>
           <section data-tour-target="learn-practice" className="panel quiz-panel">
             <div className="panel-heading"><div className="quiz-mark"><Icon name="book" size={20} /></div><div><p className="panel-kicker">PRACTICE BUILDER · RULE-BASED</p><h2>Make a practice set</h2></div></div>
@@ -1656,7 +1699,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
                 {timeExpired && <small role="status">Save the answers you completed.</small>}
               </div>}
               <div className="questions-list">{questions.map((question, index) => <fieldset className="question-card" key={`${question.topic}-${index}`}><legend><span>QUESTION {index + 1} · {question.topic}</span><strong>{question.prompt}</strong></legend><div className="answer-list">{question.options.map((option) => <label className={`answer-option ${answers[index] === option ? 'selected' : ''} ${quizResult && option === question.answer ? 'answer-correct' : ''} ${quizResult && answers[index] === option && option !== question.answer ? 'answer-wrong' : ''}`} key={option}><input type="radio" name={`question-${index}`} value={option} checked={answers[index] === option} disabled={Boolean(quizResult) || (hardMode && (!hardStarted || timeExpired))} onChange={() => setAnswers((current) => ({ ...current, [index]: option }))} /><span>{option}</span>{quizResult && option === question.answer && <Icon name="checkmark" size={17} />}</label>)}</div>{quizResult && <p className="answer-explanation">{question.explanation}</p>}</fieldset>)}</div>
-              {quizResult ? <div className="quiz-score" role="status"><span className="score-circle">{quizResult.score}/{quizResult.total}</span><div><strong>{quizResult.timedOut ? 'Timed practice saved.' : quizResult.score === quizResult.total ? 'Great recall!' : 'Good practice.'}</strong><p>Your result is in Progress and can shape the next Study Helper suggestion. Revisit any missed topic when you’re ready.</p><button className="text-action" type="button" onClick={() => { setAnswers({}); setQuizResult(null); setQuizError(''); setHardStarted(false); setHardDeadline(null); setTimeExpired(false); }}>{hardMode ? 'Try the timed set again' : 'Try the set again'}</button></div></div> : hardMode && !hardStarted && !timeExpired ? <button className="button button-primary full-button" type="button" onClick={startHardQuiz}>Start 60-second hard quiz</button> : <button className="button button-primary full-button" type="button" onClick={() => void submitQuiz()} disabled={quizSaving}>{quizSaving ? 'Saving result…' : timeExpired ? 'Save timed score' : 'Check my answers'}</button>}
+              {quizResult ? <><div className="quiz-score" role="status"><span className="score-circle">{quizResult.score}/{quizResult.total}</span><div><strong>{quizResult.timedOut ? 'Timed practice saved.' : quizResult.score === quizResult.total ? 'Great recall!' : 'Good practice.'}</strong><p>Your result is in Progress and can shape the next Study Helper suggestion. Revisit any missed topic when you’re ready.</p><button className="text-action" type="button" onClick={() => { setAnswers({}); setQuizResult(null); setQuizError(''); setHardStarted(false); setHardDeadline(null); setTimeExpired(false); setTeachBackFeedback(null); }}>{hardMode ? 'Try the timed set again' : 'Try the set again'}</button></div></div><section className="teachback-panel" aria-labelledby="teachback-title"><h3 id="teachback-title">Explain it back</h3><p>Choose a saved note and explain one idea in your own words. Gemini feedback uses that note only.</p><label className="field"><span>Note to use</span><select value={currentNotes.some((note) => note.title === teachBackNoteTitle) ? teachBackNoteTitle : currentNotes[0]?.title || ''} onChange={(event) => { setTeachBackNoteTitle(event.target.value); setTeachBackFeedback(null); }}>{currentNotes.map((note) => <option key={note.id} value={note.title}>{note.title}</option>)}</select></label><textarea value={teachBackText} maxLength={1600} rows={3} placeholder="Explain one idea from the note…" onChange={(event) => { setTeachBackText(event.target.value); setTeachBackFeedback(null); }} /><button className="button button-soft button-small" type="button" disabled={!currentNotes.length || !teachBackText.trim() || teachBackLoading || !geminiApiKey.trim()} onClick={() => void submitTeachBack(currentNotes.find((note) => note.title === (teachBackNoteTitle || currentNotes[0]?.title)) || currentNotes[0])}>{teachBackLoading ? 'Checking…' : 'Get note-grounded feedback'}</button>{teachBackError && <p className="form-error" role="alert">{teachBackError}</p>}{teachBackFeedback && <div className="teachback-feedback"><p><strong>What you got:</strong> {teachBackFeedback.acknowledgement}</p><p><strong>To consider:</strong> {teachBackFeedback.clarification}</p><p><strong>Try this:</strong> {teachBackFeedback.followUpQuestion}</p><small>From “{teachBackFeedback.noteTitle}”: “{teachBackFeedback.evidence}”</small><p className="muted-copy">AI can make mistakes. Check feedback against your saved note.</p><button className="button button-quiet button-small" type="button" onClick={() => void onRequestStudyPlan()}>Make a study plan</button></div>}</section></> : hardMode && !hardStarted && !timeExpired ? <button className="button button-primary full-button" type="button" onClick={startHardQuiz}>Start 60-second hard quiz</button> : <button className="button button-primary full-button" type="button" onClick={() => void submitQuiz()} disabled={quizSaving}>{quizSaving ? 'Saving result…' : timeExpired ? 'Save timed score' : 'Check my answers'}</button>}
             </>}
             {recentAttempts.length > 0 && <div className="recent-attempts"><span>RECENT PRACTICE</span>{recentAttempts.slice(0, 2).map((attempt) => <div className="recent-attempt" key={attempt.id}><span>{attempt.topic || 'Quick quiz'}</span><strong>{attempt.score}/{attempt.totalQuestions}</strong></div>)}</div>}
           </section>

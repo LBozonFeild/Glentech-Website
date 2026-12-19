@@ -25,7 +25,7 @@ describe('API error diagnostics', () => {
     )));
 
     await expect(api.currentUser()).rejects.toMatchObject({
-      message: 'GET /api/auth/me failed with HTTP 502. The server returned a web page instead of API JSON; check that the /api proxy is running.',
+      message: 'GET /api/auth/me failed with HTTP 502. The API gateway returned an HTML 502 before the app could send its JSON response. Retry once; if it continues, the API function may be timing out.',
       status: 502,
     });
   });

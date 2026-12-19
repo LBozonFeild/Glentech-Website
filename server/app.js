@@ -16,6 +16,8 @@ import { summarizeGrades } from './grade-tracker.js';
 import { recommendStudyPlan } from './study-plan.js';
 import { generateGeminiCoachingNote, GeminiCoachError } from './gemini-coach.js';
 import { generatePracticeFromNotes } from './gemini-practice.js';
+import { generateTeachBackFeedback } from './gemini-teachback.js';
+import { explainSavedNote } from './gemini-explain.js';
 import caieSubjectCatalog from '../shared/caie-olevel-subjects.json' with { type: 'json' };
 
 class InputError extends Error {}
@@ -533,6 +535,8 @@ export function createApp(db) {
   app.use('/api/auth/register', rateLimit(5, 'auth-register'));
   app.use('/api/assistant/study-plan', rateLimit(10, 'ai-study-plan'));
   app.use('/api/assistant/practice-from-notes', rateLimit(5, 'ai-practice-from-notes'));
+  app.use('/api/assistant/teach-back', rateLimit(5, 'ai-teach-back'));
+  app.use('/api/assistant/explain-note', rateLimit(5, 'ai-explain-note'));
 
   app.post('/api/auth/register', async (request, response, next) => {
     let transactionOpen = false;
@@ -1197,6 +1201,46 @@ export function createApp(db) {
     }
   });
 
+  app.post('/api/assistant/explain-note', async (request, response, next) => {
+    try {
+      const body = request.body ?? {};
+      const subjectId = requiredText(body.subjectId, 'Subject', 80);
+      const noteId = requiredText(body.noteId, 'Note', 80);
+      const geminiApiKey = body.geminiApiKey;
+      if (typeof geminiApiKey !== 'string' || !geminiApiKey.trim() || geminiApiKey.length > 256) {
+        throw new InputError('Add a valid Gemini API key in Settings to explain a note.');
+      }
+      if (!getSubject(db, subjectId, request.user.id)) throw new InputError('Choose an existing subject.');
+      const note = db.prepare('SELECT title, body FROM notes WHERE id = ? AND subject_id = ?').get(noteId, subjectId);
+      if (!note) throw new InputError('Choose a saved note belonging to this subject.');
+      response.json(await explainSavedNote(geminiApiKey.trim(), note));
+    } catch (error) {
+      if (error instanceof GeminiCoachError) return response.status(502).json({ error: error.message });
+      next(error);
+    }
+  });
+
+  app.post('/api/assistant/teach-back', async (request, response, next) => {
+    try {
+      const body = request.body ?? {};
+      const subjectId = requiredText(body.subjectId, 'Subject', 80);
+      const noteTitle = requiredText(body.noteTitle, 'Note title', 100);
+      const studentExplanation = requiredText(body.response, 'Your explanation', 1600);
+      const geminiApiKey = body.geminiApiKey;
+      if (typeof geminiApiKey !== 'string' || !geminiApiKey.trim() || geminiApiKey.length > 256) {
+        throw new InputError('Add a valid Gemini API key in Settings to get teach-back feedback.');
+      }
+      const subject = getSubject(db, subjectId, request.user.id);
+      if (!subject) throw new InputError('Choose an existing subject.');
+      const note = db.prepare(`SELECT title, body FROM notes WHERE subject_id = ? AND title = ? LIMIT 1`).get(subjectId, noteTitle);
+      if (!note) throw new InputError('Choose a saved note belonging to this subject.');
+      response.json(await generateTeachBackFeedback(geminiApiKey.trim(), { note, response: studentExplanation }));
+    } catch (error) {
+      if (error instanceof GeminiCoachError) return response.status(502).json({ error: error.message });
+      next(error);
+    }
+  });
+
   app.post('/api/assistant/practice-from-notes', async (request, response, next) => {
     try {
       const body = request.body ?? {};
@@ -1245,7 +1289,10 @@ export function createApp(db) {
   app.use((error, request, response, _next) => {
     const acceptHtml = (request.headers.accept || '').includes('text/html');
     const send = (status, message) => {
-      if (acceptHtml) return response.status(status).type('html').send(errorPageHtml(status, statusMessage(status), message));
+      // API clients must always receive JSON, even when the browser's Accept header
+      // also advertises HTML. Otherwise a provider/runtime failure is misreported
+      // by the client as a broken /api proxy.
+      if (acceptHtml && !request.path.startsWith('/api/')) return response.status(status).type('html').send(errorPageHtml(status, statusMessage(status), message));
       return response.status(status).json({ error: message });
     };
     if (error instanceof InputError) return send(400, error.message);
