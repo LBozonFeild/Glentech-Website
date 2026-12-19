@@ -2190,3 +2190,18 @@ html, body, .app-shell { background: #30463b; }
 .tutorial-action-purpose strong { color: var(--accent-dark, #35614d); font-size: 11px; }
 .tutorial-action-purpose span { color: var(--theme-muted, #716e62); font-size: 11px; line-height: 1.4; }
 .tutorial-click-hint { margin-top: 9px; padding: 7px 9px; }
+
+/* Light, compact game-style coachmark; progression still requires the highlighted page control. */
+.tutorial-card { background: #fffdf8; border: 1px solid #e6ddcc; border-radius: 12px; box-shadow: 0 14px 34px rgba(35, 39, 31, .2); color: #292e29; padding: 16px; }
+.tutorial-card-topline { color: #292e29; gap: 9px; letter-spacing: 0; }
+.tutorial-card-topline strong { flex: 1; font-size: 14px; font-weight: 700; }
+.tutorial-step-icon { align-items: center; background: #e6f3ed; border-radius: 7px; color: #35614d; display: inline-flex; flex: 0 0 auto; font-size: 11px; font-weight: 750; height: 27px; justify-content: center; width: 27px; }
+.tutorial-close { color: #777c75; flex: 0 0 auto; height: 28px; width: 28px; }
+.tutorial-description-box { background: transparent; border: 0; margin-top: 9px; padding: 0; }
+.tutorial-description-box p { color: #636a62; font-size: 12px; line-height: 1.55; }
+.tutorial-card-footer { align-items: center; display: flex; justify-content: space-between; margin-top: 14px; }
+.tutorial-step-dots { align-items: center; display: flex; gap: 7px; }
+.tutorial-step-dots span { background: #d8ddd7; border-radius: 50%; display: block; height: 7px; width: 7px; }
+.tutorial-step-dots span.active { background: #4f9b76; border-radius: 999px; width: 20px; }
+.tutorial-skip { background: transparent; border: 0; border-radius: 7px; color: #68716b; cursor: pointer; font-size: 11px; padding: 7px 10px; }
+.tutorial-skip:hover { background: #f1f3ed; color: #303a32; }

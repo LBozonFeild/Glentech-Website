@@ -899,7 +899,7 @@ function App() {
         <section className="tutorial-card" style={tutorialTargetRect ? (() => {
           const viewportWidth = window.innerWidth;
           const viewportHeight = window.innerHeight;
-          const cardHeight = Math.min(340, viewportHeight * .62);
+          const cardHeight = Math.min(210, viewportHeight * .45);
           const cardWidth = Math.min(320, viewportWidth - 24);
           const roomBelow = viewportHeight - (tutorialTargetRect.top + tutorialTargetRect.height);
           const suggestedTop = roomBelow >= cardHeight + 24
@@ -913,12 +913,13 @@ function App() {
             : 12;
           return { top, left, right: 'auto', bottom: 'auto', width: cardWidth };
         })() : undefined} role="dialog" aria-modal="true" aria-label="Studyline feature tour" aria-describedby="tutorial-description">
-          <div className="tutorial-card-topline"><span>STUDYLINE TOUR · {tutorialStep + 1} OF {tutorialSteps.length}</span><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
-          <div className="tutorial-progress"><span style={{ width: `${((tutorialStep + 1) / tutorialSteps.length) * 100}%` }} /></div>
+          <div className="tutorial-card-topline"><span className="tutorial-step-icon" aria-hidden="true">{tutorialStep + 1}</span><strong>{tutorialSteps[tutorialStep].title}</strong><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
           <div className="tutorial-description-box"><p id="tutorial-description">{tutorialSteps[tutorialStep].description}</p></div>
-          <div className="tutorial-actions">
-            <button type="button" className="button button-quiet button-small" onClick={() => setTutorialStep(null)}>Skip tour</button>
-            <div><button type="button" className="button button-quiet button-small" onClick={() => moveTutorial(-1)} disabled={tutorialStep === 0}>Back</button></div>
+          <div className="tutorial-card-footer">
+            <div className="tutorial-step-dots" aria-label={`Step ${tutorialStep + 1} of ${tutorialSteps.length}`}>
+              {tutorialSteps.map((step, index) => <span key={step.target} className={index === tutorialStep ? 'active' : ''} aria-current={index === tutorialStep ? 'step' : undefined} />)}
+            </div>
+            <button type="button" className="tutorial-skip" onClick={() => setTutorialStep(null)}>Skip</button>
           </div>
         </section>
       </div>}
