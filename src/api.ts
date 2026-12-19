@@ -146,7 +146,7 @@ export const api = {
     clearPreviewSessionToken();
   },
   subjects: () => request<Subject[]>('/api/subjects'),
-  createSubject: (input: { name: string; color: string }) =>
+  createSubject: (input: { name: string; color: string; examDate?: string | null; weeklyGoalMinutes?: number }) =>
     request<Subject>('/api/subjects', { method: 'POST', body: JSON.stringify(input) }),
   tasks: () => request<Task[]>('/api/tasks'),
   coachingSessions: () => request<CoachingSession[]>('/api/coaching-sessions'),

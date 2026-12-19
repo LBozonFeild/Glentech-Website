@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "concurrently --kill-others-on-fail \"npm:dev:server\" \"npm:dev:web\"",
-    "dev:server": "ENABLE_DEMO_ACCOUNT=true node --watch server/index.js",
+    "dev:server": "node --watch server/index.js",
     "dev:web": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --environment jsdom src/App.test.tsx src/api.test.ts && node --test server/*.test.js",
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fontsource/handlee": "^5.3.1",
+    "@fontsource/opendyslexic": "^5.3.1",
     "express": "^5.1.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
