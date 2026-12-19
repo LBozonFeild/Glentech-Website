@@ -734,22 +734,14 @@ function App() {
         </nav>
 
         <div className="sidebar-spacer" />
-        <div className="sidebar-profile">
-          <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
-          <div><strong>{authUser.handle}</strong></div>
-          <span className="profile-dot" aria-label="Signed in" />
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar">
-          <div className="topbar-copy" key={screen}>
-            <p className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
-            <h1>{page.title}</h1>
-            <p className="topbar-subtitle">{page.subtitle}</p>
-          </div>
-          <div className="topbar-actions">
-            {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => setScreen('focus')}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
+        <details className="profile-menu">
+          <summary className="sidebar-profile" aria-label={`Account menu for ${authUser.handle}`}>
+            <div className="avatar" aria-hidden="true">{authUser.handle.slice(0, 1).toUpperCase()}</div>
+            <div><strong>{authUser.handle}</strong></div>
+            <span className="profile-dot" aria-hidden="true" />
+          </summary>
+          <div className="profile-menu-panel">
+            <div className="profile-menu-status"><span className="status-dot" /> Private student space</div>
             <details className="display-settings">
               <summary className="button button-quiet button-small">Settings</summary>
               <div className="display-settings-panel">
@@ -772,10 +764,23 @@ function App() {
                 </section>
               </div>
             </details>
-            <div className="topbar-badge"><span className="status-dot" /> Private student space</div>
             <button className="button button-quiet button-small logout-button" type="button" onClick={() => void logout()} disabled={authBusy}>
               {authBusy ? 'Signing out…' : 'Sign out'}
             </button>
+          </div>
+        </details>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-copy" key={screen}>
+            <p className="topbar-date">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
+            <h1>{page.title}</h1>
+            <p className="topbar-subtitle">{page.subtitle}</p>
+          </div>
+          <div className="topbar-actions">
+            {activeFocus && <button className="button button-soft button-small focus-running-link" type="button" onClick={() => setScreen('focus')}><Icon name="clock" size={15} />{formatTimer(Math.max(0, Math.floor((focusNow - Date.parse(activeFocus.startedAt)) / 1000)))}</button>}
+
           </div>
         </header>
 
