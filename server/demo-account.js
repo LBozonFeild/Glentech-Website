@@ -1,5 +1,5 @@
 import { hashPassword } from './auth.js';
-import { seedDemoData } from './database.js';
+import { seedDemoAccountExtras, seedDemoData } from './database.js';
 
 export const DEMO_ACCOUNT_HANDLE = 'studyspace_demo';
 export const DEMO_ACCOUNT_PASSWORD = 'StudySpaceDemo2026!';
@@ -27,6 +27,7 @@ export async function ensureDemoAccount(db) {
         .run(demoUser.id, DEMO_ACCOUNT_HANDLE, usablePasswordHash);
     }
     seedDemoData(db, demoUser.id);
+    seedDemoAccountExtras(db, demoUser.id);
     db.exec('COMMIT;');
   } catch (error) {
     try { db.exec('ROLLBACK;'); } catch { /* No transaction remains to roll back. */ }
