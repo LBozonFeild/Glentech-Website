@@ -2119,7 +2119,7 @@ html, body, .app-shell { background: #30463b; }
 }
 
 /* Account actions live in the lower-left profile menu instead of the page header. */
-.profile-menu { align-self: end; max-width: 100%; position: relative; width: max-content; z-index: 30; }
+.profile-menu { align-self: flex-start; margin-left: 12px; max-width: 100%; position: relative; width: max-content; z-index: 30; }
 .profile-menu > .sidebar-profile { cursor: pointer; gap: 6px; list-style: none; margin: 4px 0 0; max-width: 100%; padding: 9px 0 0; width: max-content; }
 .profile-menu > .sidebar-profile .profile-dot { margin-left: 0; }
 .profile-menu > .sidebar-profile::-webkit-details-marker { display: none; }
@@ -2130,6 +2130,9 @@ html, body, .app-shell { background: #30463b; }
 .profile-menu-panel .display-settings-panel { display: grid; gap: 10px; max-height: min(52vh, 430px); min-width: 0; overflow-y: auto; position: static; right: auto; top: auto; width: 100%; }
 .profile-menu-panel > .logout-button { justify-content: center; width: 100%; }
 .topbar-actions:empty { display: none; }
+@media (max-width: 900px) {
+  .profile-menu { align-self: center; margin-left: 0; }
+}
 @media (max-width: 620px) {
   .profile-menu { align-self: center; display: block; flex: 0 0 38px; order: -1; }
   .profile-menu > .sidebar-profile { display: flex; border: 0; margin: 0; min-height: 44px; padding: 0; width: 38px; }
