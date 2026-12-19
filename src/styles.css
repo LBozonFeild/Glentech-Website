@@ -2099,10 +2099,9 @@ html, body, .app-shell { background: #30463b; }
 .subject-grid,
 .public-feature-grid,
 .app-shell .topic-practice-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 541px) and (max-width: 900px) {
-  .subject-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .subject-form .field:first-child,
-  .subject-form > button { grid-column: 1/-1; }
+@media (max-width: 900px) {
+  .subject-form { grid-template-columns: minmax(0, 1fr); }
+  .subject-form > * { grid-column: 1; }
   .subject-form .color-field { flex: initial; }
 }
 @media (max-width: 540px) {
