@@ -40,12 +40,24 @@ async function assertLayout(page, width, label) {
     cards: selectors.flatMap((selector) => [...document.querySelectorAll(selector)].map((element) => ({
       selector,
       columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length,
+      overlaps: [...element.children].flatMap((first, index, children) => children.slice(index + 1).filter((second) => {
+        const a = first.getBoundingClientRect();
+        const b = second.getBoundingClientRect();
+        return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      }).map((second) => `${first.textContent?.trim().slice(0, 36)} overlaps ${second.textContent?.trim().slice(0, 36)}`)),
     }))),
+    textOverflow: [...document.querySelectorAll('h1,h2,h3,p,strong,small,label,button,a,li')].flatMap((element) => {
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.display === 'inline' || style.overflowX === 'hidden' || style.textOverflow === 'ellipsis' || element.querySelector('select')) return [];
+      return element.scrollWidth > element.clientWidth + 2 ? [{ selector: `${element.tagName.toLowerCase()}.${typeof element.className === 'string' ? element.className.trim().replaceAll(/\\s+/g, '.') : ''}`, text: element.textContent?.trim().slice(0, 60), width: element.clientWidth, scrollWidth: element.scrollWidth, whiteSpace: style.whiteSpace }] : [];
+    }),
   }), cardGrids);
   assert.equal(result.content, result.viewport, `${width}px ${label}: page has horizontal overflow (${result.content}px content; ${JSON.stringify(result.overflowNodes)})`);
   for (const grid of result.cards) {
     assert.ok(grid.columns <= 2, `${width}px ${label}: ${grid.selector} has ${grid.columns} columns; card grids must never exceed two`);
+    assert.deepEqual(grid.overlaps, [], `${width}px ${label}: cards overlap in ${grid.selector}`);
   }
+  assert.deepEqual(result.textOverflow, [], `${width}px ${label}: text is overflowing its own layout box`);
 }
 
 const browser = await chromium.launch(await launchOptions());
@@ -96,6 +108,7 @@ try {
       await page.setViewportSize({ width, height: 733 + (width % 173) });
       await page.getByRole('button', { name: navLabel, exact: true }).click();
       await page.getByRole('heading', { name: heading, level: 1 }).waitFor();
+      if (await page.getByRole('button', { name: 'Dismiss margin note' }).count()) await page.getByRole('button', { name: 'Dismiss margin note' }).click();
       await assertLayout(page, width, navLabel);
     }
     console.log(`${navLabel}: no horizontal overflow or 3-up card grids at all irregular widths.`);

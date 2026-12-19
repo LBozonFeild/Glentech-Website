@@ -136,7 +136,7 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > span:not(.sr-only) { color: #7d7566; font-size: 10px; font-weight: 650; }
 .field em { color: #b1aca4; font-size: 9px; font-style: normal; font-weight: 450; }
-.field input, .field select, .field textarea { background: #fffaf2; border: 1px solid #eeeae4; border-radius: 9px; color: #2a3e33; min-height: 39px; outline: none; padding: 0 11px; width: 100%; }
+.field input, .field select, .field textarea { background: #fffaf2; border: 1px solid #eeeae4; border-radius: 9px; color: #2a3e33; min-height: 39px; min-width: 0; outline: none; padding: 0 11px; width: 100%; }
 .field select { appearance: auto; }
 .field input::placeholder, .field textarea::placeholder { color: #bab4aa; }
 .field input:hover, .field select:hover, .field textarea:hover { border-color: #dfd8cd; }
@@ -2099,7 +2099,18 @@ html, body, .app-shell { background: #30463b; }
 .subject-grid,
 .public-feature-grid,
 .app-shell .topic-practice-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 541px) and (max-width: 900px) {
+  .subject-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .subject-form .field:first-child,
+  .subject-form > button { grid-column: 1/-1; }
+  .subject-form .color-field { flex: initial; }
+}
 @media (max-width: 540px) {
   .public-feature-grid,
+  .subject-grid,
   .app-shell .topic-practice-list { grid-template-columns: minmax(0, 1fr); }
+  .subject-form { grid-template-columns: minmax(0, 1fr); }
+  .subject-form .field:first-child,
+  .subject-form > * { grid-column: 1; }
+  .subject-form .color-field { flex: initial; }
 }
