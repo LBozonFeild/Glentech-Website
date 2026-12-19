@@ -36,14 +36,14 @@ const screens: Array<{ id: Screen; label: string; icon: 'home' | 'book' | 'check
   { id: 'progress', label: 'Progress', icon: 'chart' },
 ];
 
-const tutorialSteps: Array<{ screen: Screen; title: string; description: string; controls: Array<{ button: string; purpose: string }> }> = [
-  { screen: 'today', title: 'Your daily home', description: 'See what is coming up, get a suggested study plan, and jump straight into a task, subject, or review.', controls: [{ button: 'View all work', purpose: 'Open the full task list and weekly schedule.' }, { button: 'Find a next step', purpose: 'Use your available time, open tasks, and quiz history to suggest what to study next.' }, { button: 'Review', purpose: 'Go directly from an upcoming exam to that subject’s notes and practice.' }] },
-  { screen: 'subjects', title: 'Keep subjects organised', description: 'Add your classes, set exam dates and weekly study goals, then open each subject’s related work.', controls: [{ button: 'Add subject', purpose: 'Add a CAIE O Level subject with its exam date, goal, and color.' }, { button: 'Arrow on a subject card', purpose: 'Filter My Work to tasks for that subject.' }] },
-  { screen: 'work', title: 'Plan your work and week', description: 'Track homework, revision, tests, and projects. Add coaching times and your school schedule so deadlines are easier to plan around.', controls: [{ button: 'Add to my work', purpose: 'Save a task with a subject, deadline, priority, and estimated time.' }, { button: 'Add time', purpose: 'Add a recurring coaching session so schedule conflicts can be flagged.' }, { button: 'Save school times', purpose: 'Record school days and hours to help identify timing conflicts.' }] },
-  { screen: 'learn', title: 'Notes and practice', description: 'Save subject notes, review quiz results, and create practice questions from your notes. Add a Gemini key in Settings for connected AI study help.', controls: [{ button: 'Add note', purpose: 'Save your own revision material under a subject.' }, { button: 'Flashcards / practice controls', purpose: 'Recall note content or build a quiz, then save the result to your history.' }, { button: 'Gemini study coach', purpose: 'Optional: use your own key for note-grounded question generation and study coaching.' }] },
-  { screen: 'focus', title: 'Focus sessions', description: 'Choose a subject or task, run a focus timer, and save the time you actually studied.', controls: [{ button: 'Start focus timer', purpose: 'Begin tracking a study session against the selected subject or task.' }, { button: 'Finish session', purpose: 'Save elapsed study time to your history; discard if you do not want to log it.' }] },
-  { screen: 'progress', title: 'Track your progress', description: 'Review study time, quiz history, and grades. Add assessments to see weighted grade summaries.', controls: [{ button: 'Save score', purpose: 'Add an assessment result and its course weight.' }, { button: 'Update estimate', purpose: 'Calculate the score needed across remaining course weight for your target.' }] },
-  { screen: 'today', title: 'Make Studyline yours', description: 'Open your profile menu for Settings: change themes and accent colors, adjust reading preferences, manage your optional Gemini key, or sign out.', controls: [{ button: 'Theme / Accent color', purpose: 'Change the app’s appearance and highlight color.' }, { button: 'Large text / High contrast / Dyslexia-friendly font', purpose: 'Adjust reading and contrast preferences, saved in this browser.' }, { button: 'Sign out', purpose: 'End your current Studyline session.' }] },
+const tutorialSteps: Array<{ screen: Screen; target: string; title: string; description: string; controls: Array<{ button: string; purpose: string }> }> = [
+  { screen: 'today', target: 'today-plan', title: 'Your daily home', description: 'See what is coming up, get a suggested study plan, and jump straight into a task, subject, or review.', controls: [{ button: 'View all work', purpose: 'Open the full task list and weekly schedule.' }, { button: 'Find a next step', purpose: 'Use your available time, open tasks, and quiz history to suggest what to study next.' }, { button: 'Review', purpose: 'Go directly from an upcoming exam to that subject’s notes and practice.' }] },
+  { screen: 'subjects', target: 'subjects-add', title: 'Keep subjects organised', description: 'Add your classes, set exam dates and weekly study goals, then open each subject’s related work.', controls: [{ button: 'Add subject', purpose: 'Add a CAIE O Level subject with its exam date, goal, and color.' }, { button: 'Arrow on a subject card', purpose: 'Filter My Work to tasks for that subject.' }] },
+  { screen: 'work', target: 'work-add', title: 'Plan your work and week', description: 'Track homework, revision, tests, and projects. Add coaching times and your school schedule so deadlines are easier to plan around.', controls: [{ button: 'Add to my work', purpose: 'Save a task with a subject, deadline, priority, and estimated time.' }, { button: 'Add time', purpose: 'Add a recurring coaching session so schedule conflicts can be flagged.' }, { button: 'Save school times', purpose: 'Record school days and hours to help identify timing conflicts.' }] },
+  { screen: 'learn', target: 'learn-add-note', title: 'Notes and practice', description: 'Save subject notes, review quiz results, and create practice questions from your notes. Add a Gemini key in Settings for connected AI study help.', controls: [{ button: 'Add note', purpose: 'Save your own revision material under a subject.' }, { button: 'Flashcards / practice controls', purpose: 'Recall note content or build a quiz, then save the result to your history.' }, { button: 'Gemini study coach', purpose: 'Optional: use your own key for note-grounded question generation and study coaching.' }] },
+  { screen: 'focus', target: 'focus-start', title: 'Focus sessions', description: 'Choose a subject or task, run a focus timer, and save the time you actually studied.', controls: [{ button: 'Start focus timer', purpose: 'Begin tracking a study session against the selected subject or task.' }, { button: 'Finish session', purpose: 'Save elapsed study time to your history; discard if you do not want to log it.' }] },
+  { screen: 'progress', target: 'progress-score', title: 'Track your progress', description: 'Review study time, quiz history, and grades. Add assessments to see weighted grade summaries.', controls: [{ button: 'Save score', purpose: 'Add an assessment result and its course weight.' }, { button: 'Update estimate', purpose: 'Calculate the score needed across remaining course weight for your target.' }] },
+  { screen: 'today', target: 'account-settings', title: 'Make Studyline yours', description: 'Open your profile menu for Settings: change themes and accent colors, adjust reading preferences, manage your optional Gemini key, or sign out.', controls: [{ button: 'Theme / Accent color', purpose: 'Change the app’s appearance and highlight color.' }, { button: 'Large text / High contrast / Dyslexia-friendly font', purpose: 'Adjust reading and contrast preferences, saved in this browser.' }, { button: 'Sign out', purpose: 'End your current Studyline session.' }] },
 ];
 
 const pageCopy: Record<Screen, { title: string; subtitle: string }> = {
@@ -318,6 +318,7 @@ function AuthExperience({
 function App() {
   const [screen, setScreen] = useState<Screen>('today');
   const [tutorialStep, setTutorialStep] = useState<number | null>(null);
+  const [tutorialTargetRect, setTutorialTargetRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [initialAuthMode, setInitialAuthMode] = useState<AuthMode>('login');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -354,6 +355,34 @@ function App() {
   const [marginNoteOpen, setMarginNoteOpen] = useState(false);
   const homeTapCount = useRef(0);
   const homeTapTimeout = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (tutorialStep === null) { setTutorialTargetRect(null); return; }
+    const step = tutorialSteps[tutorialStep];
+    if (tutorialStep === tutorialSteps.length - 1) {
+      const profileMenu = document.querySelector<HTMLDetailsElement>('.profile-menu');
+      if (profileMenu) profileMenu.open = true;
+    }
+    let target: HTMLElement | null = null;
+    const measure = () => {
+      target?.classList.remove('tutorial-target-active');
+      target = document.querySelector<HTMLElement>(`[data-tour-target="${step.target}"]`);
+      if (!target) { setTutorialTargetRect(null); return; }
+      target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+      target.classList.add('tutorial-target-active');
+      const rect = target.getBoundingClientRect();
+      setTutorialTargetRect({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+    };
+    const timer = window.setTimeout(measure, 90);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+      target?.classList.remove('tutorial-target-active');
+    };
+  }, [tutorialStep, screen]);
 
   const clearStudentWorkspace = useCallback(() => {
     setSubjects([]);
@@ -728,6 +757,19 @@ function App() {
       className={`app-shell ${largeText ? 'access-large-text' : ''} ${highContrast ? 'access-high-contrast' : ''} ${dyslexiaFont ? 'access-dyslexia-font' : ''}`}
       data-theme={appearanceTheme}
       style={appearanceStyle}
+      onClickCapture={(event) => {
+        if (tutorialStep === null || (event.target as HTMLElement).closest('.tutorial-card')) return;
+        const clicked = (event.target as HTMLElement).closest<HTMLElement>('[data-tour-target]');
+        if (clicked?.dataset.tourTarget === tutorialSteps[tutorialStep].target) {
+          if (tutorialStep === tutorialSteps.length - 1) { setTutorialStep(null); return; }
+          event.preventDefault();
+          event.stopPropagation();
+          moveTutorial(1);
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       <aside className="sidebar" aria-label="Main navigation">
         <button className="brand" type="button" onClick={handleHomeClick} aria-label="Studyline home">
@@ -763,7 +805,7 @@ function App() {
           <div className="profile-menu-panel">
             <button className="button button-quiet button-small tutorial-launch" type="button" onClick={startTutorial}>Take a feature tour</button>
             <details className="display-settings">
-              <summary className="button button-quiet button-small">Settings</summary>
+              <summary data-tour-target="account-settings" className="button button-quiet button-small">Settings</summary>
               <div className="display-settings-panel">
                 <label className="field appearance-theme-field"><span>Theme</span><select aria-label="Theme" value={appearanceTheme} onChange={(event) => setAppearanceTheme(event.target.value as AppearanceTheme)}>{appearanceThemes.map((theme) => <option value={theme.id} key={theme.id}>{theme.label}</option>)}</select></label>
                 <div className="field appearance-accent-field"><span>Accent color</span><div className="appearance-accent-row"><input className="appearance-color-input" type="color" aria-label="Accent color" value={activeAccent} onChange={(event) => setCustomAccent(event.target.value.toLowerCase())} /><code>{activeAccent.toUpperCase()}</code><button className="text-action appearance-reset" type="button" onClick={() => setCustomAccent('')} disabled={!customAccent}>Reset</button></div></div>
@@ -840,9 +882,22 @@ function App() {
 
         <footer className="page-footer"><span>A notebook for the work in front of you.</span><span>Use class notes and your own judgment as the source of truth.</span></footer>
       </main>
-      {tutorialStep !== null && <div className="tutorial-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setTutorialStep(null); }}>
-        <section className="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
-          <div className="tutorial-card-top"><span>STUDYLINE TOUR · {tutorialStep + 1} OF {tutorialSteps.length}</span><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
+      {tutorialStep !== null && <div className="tutorial-overlay" aria-live="polite">
+        {tutorialTargetRect ? (() => {
+          const pad = 9;
+          const left = Math.max(0, tutorialTargetRect.left - pad);
+          const top = Math.max(0, tutorialTargetRect.top - pad);
+          const right = Math.min(window.innerWidth, tutorialTargetRect.left + tutorialTargetRect.width + pad);
+          const bottom = Math.min(window.innerHeight, tutorialTargetRect.top + tutorialTargetRect.height + pad);
+          return <>
+            <div className="tutorial-shade" style={{ top: 0, left: 0, width: '100vw', height: top }} />
+            <div className="tutorial-shade" style={{ top: bottom, left: 0, width: '100vw', height: `calc(100dvh - ${bottom}px)` }} />
+            <div className="tutorial-shade" style={{ top, left: 0, width: left, height: bottom - top }} />
+            <div className="tutorial-shade" style={{ top, left: right, width: `calc(100vw - ${right}px)`, height: bottom - top }} />
+          </>;
+        })() : <div className="tutorial-shade tutorial-shade-full" />}
+        <section className={`tutorial-card ${tutorialTargetRect && tutorialTargetRect.top > window.innerHeight / 2 ? 'tutorial-card-placement-top' : ''}`} role="dialog" aria-modal="true" aria-labelledby="tutorial-title" aria-describedby="tutorial-description">
+          <div className="tutorial-card-topline"><span>STUDYLINE TOUR · {tutorialStep + 1} OF {tutorialSteps.length}</span><button type="button" className="tutorial-close" onClick={() => setTutorialStep(null)} aria-label="Close tour">×</button></div>
           <div className="tutorial-progress"><span style={{ width: `${((tutorialStep + 1) / tutorialSteps.length) * 100}%` }} /></div>
           <p className="tutorial-section">{pageCopy[tutorialSteps[tutorialStep].screen].title}</p>
           <h2 id="tutorial-title">{tutorialSteps[tutorialStep].title}</h2>
@@ -851,9 +906,10 @@ function App() {
             <h3>Useful controls</h3>
             <ul>{tutorialSteps[tutorialStep].controls.map(({ button, purpose }) => <li key={button}><strong>{button}</strong><span>{purpose}</span></li>)}</ul>
           </section>
+          <p className="tutorial-click-hint">Click the highlighted button on the screen to continue.</p>
           <div className="tutorial-actions">
             <button type="button" className="button button-quiet button-small" onClick={() => setTutorialStep(null)}>Skip tour</button>
-            <div><button type="button" className="button button-quiet button-small" onClick={() => moveTutorial(-1)} disabled={tutorialStep === 0}>Back</button><button type="button" className="button button-primary button-small" onClick={() => moveTutorial(1)}>{tutorialStep === tutorialSteps.length - 1 ? 'Finish tour' : 'Next'}</button></div>
+            <div><button type="button" className="button button-quiet button-small" onClick={() => moveTutorial(-1)} disabled={tutorialStep === 0}>Back</button></div>
           </div>
         </section>
       </div>}
@@ -921,7 +977,7 @@ function TodayScreen({
           <div className="planner-controls">
             <label className="field compact-field"><span>Available time</span><select value={availableMinutes} onChange={(event) => onAvailableMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option><option value={60}>1 hour</option></select></label>
             <label className="field compact-field"><span>Subject <em>(optional)</em></span><select value={selectedSubject} onChange={(event) => onSelectedSubject(event.target.value)}><option value="">Any subject</option>{subjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.name}</option>)}</select></label>
-            <button className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading}>
+            <button data-tour-target="today-plan" className="button button-primary planner-button" type="button" onClick={onRequestPlan} disabled={planLoading}>
               {planLoading ? <><span className="button-spinner" /> Checking your list…</> : <><Icon name="arrow" size={17} /> Find a next step</>}
             </button>
           </div>
@@ -991,7 +1047,7 @@ function SubjectsScreen({ subjects, tasks, onCreate, onOpenWork }: { subjects: S
           <label className="field"><span>Next exam <em>(optional)</em></span><input name="examDate" type="date" disabled={saving} /></label>
           <label className="field"><span>Weekly study goal <em>(minutes, optional)</em></span><input name="weeklyGoalMinutes" type="number" min={0} max={2400} step={15} defaultValue={0} disabled={saving} /></label>
           <label className="field color-field"><span>Choose a color</span><input name="color" type="color" defaultValue="#35614d" aria-label="Subject color" /></label>
-          <button className="button button-primary" type="submit" disabled={saving || availableSubjects.length === 0}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
+          <button data-tour-target="subjects-add" className="button button-primary" type="submit" disabled={saving || availableSubjects.length === 0}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add subject'}</button>
         </form>
         <p className="form-hint">Choose only a Cambridge O Level subject; the syllabus code is shown for clarity. IGCSE and other qualifications are not included.</p>
         {availableSubjects.length === 0 && <p className="form-hint">Every subject in the CAIE O Level list is already in your workspace.</p>}
@@ -1138,7 +1194,7 @@ function WorkScreen({ subjects, tasks, coachingSessions, schoolSessions, filterS
             <label className="field"><span>Estimated time</span><select name="estimatedMinutes" defaultValue="20"><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option></select></label>
             <label className="field"><span>Study date <em>(optional)</em></span><input name="plannedDate" type="date" aria-describedby="planned-slot-help" /></label>
             <label className="field"><span>Start time <em>(optional)</em></span><input name="plannedStartTime" type="time" aria-describedby="planned-slot-help" /></label>
-            <button className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
+            <button data-tour-target="work-add" className="button button-primary add-task-button" type="submit" disabled={saving || !subjects.length}><Icon name="plus" size={17} />{saving ? 'Adding…' : 'Add to my work'}</button>
           </div>
           <p className="form-hint" id="planned-slot-help">Add your school end time and recurring lessons in Coaching times. School warnings check only whether a planned task ends between 7:00 AM and school end; plans are still saved.</p>
         </form>
@@ -1270,7 +1326,7 @@ function FocusScreen({ subjects, tasks, sessions, activeFocus, elapsedSeconds, o
               <label className="field"><span>Task <em>(optional)</em></span><select value={taskId} onChange={(event) => { const nextTaskId = event.target.value; setTaskId(nextTaskId); const nextTask = tasks.find((task) => task.id === nextTaskId); if (nextTask) setSubjectId(nextTask.subjectId); }}><option value="">No specific task</option>{availableTasks.map((task) => <option value={task.id} key={task.id}>{task.title}</option>)}</select></label>
               <label className="field"><span>Focus goal</span><select value={goalMinutes} onChange={(event) => setGoalMinutes(Number(event.target.value))}><option value={15}>15 minutes</option><option value={25}>25 minutes</option><option value={45}>45 minutes</option></select></label>
             </div>
-            <button className="button button-primary full-button" type="button" onClick={start}><Icon name="clock" size={17} />Start focus timer</button>
+            <button data-tour-target="focus-start" className="button button-primary full-button" type="button" onClick={start}><Icon name="clock" size={17} />Start focus timer</button>
             <p className="focus-help">The timer keeps running as you move around the app. Your time is only recorded if you finish and save it.</p>
           </div>}
         </section>
@@ -1517,7 +1573,7 @@ function LearnScreen({ subjects, notes, attempts, selectedSubject, geminiApiKey,
           <section className="panel notes-panel">
             <div className="section-heading"><div><p className="panel-kicker">REVIEW MATERIAL</p><h2>{flashcardMode ? `Flashcards for ${selected.name}` : `Notes for ${selected.name}`}</h2></div><div className="note-panel-actions">
               <button className="button button-soft button-small" type="button" onClick={() => { setFlashcardMode((mode) => !mode); setFlashcardFlipped(false); }} disabled={!currentNotes.length}>{flashcardMode ? 'Read notes' : `Study flashcards (${currentNotes.length})`}</button>
-              {!flashcardMode && <button className="button button-soft button-small" type="button" onClick={() => setShowNoteForm((value) => !value)}><Icon name="plus" size={15} /> Add note</button>}
+              {!flashcardMode && <button data-tour-target="learn-add-note" className="button button-soft button-small" type="button" onClick={() => setShowNoteForm((value) => !value)}><Icon name="plus" size={15} /> Add note</button>}
             </div></div>
             {showNoteForm && !flashcardMode && <form className="note-form" onSubmit={(event) => void submitNote(event)}>
               <label className="field"><span>Note title</span><input name="title" maxLength={100} placeholder="e.g. Key ideas from chapter 2" required /></label>
@@ -1697,7 +1753,7 @@ function GradeTrackerPanel({ subjects, grades, onCreateGrade, onDeleteGrade, onG
             <label className="field"><span>Score (%)</span><input name="gradeScore" type="number" min="0" max="100" step="0.1" placeholder="e.g. 84" required /></label>
             <label className="field"><span>Course weight (%)</span><input name="gradeWeight" type="number" min="0.1" max="100" step="0.1" placeholder="e.g. 20" required /></label>
             <label className="field"><span>Assessment date <em>(optional)</em></span><input name="assessmentDate" type="date" /></label>
-            <button className="button button-primary grade-add-button" type="submit" disabled={saving || !subjects.length}>{saving ? 'Saving…' : 'Save score'}</button>
+            <button data-tour-target="progress-score" className="button button-primary grade-add-button" type="submit" disabled={saving || !subjects.length}>{saving ? 'Saving…' : 'Save score'}</button>
           </div>
           <p className="form-hint">Assessment weights can add up to 100% per subject. Use percentage scores, such as 85 for 85%.</p>
           {formError && <p className="form-error" role="alert">{formError}</p>}

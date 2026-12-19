@@ -178,7 +178,7 @@ describe('Studyline user journeys', () => {
 
     await user.click(screen.getByRole('button', { name: 'Take a feature tour' }));
     expect(screen.getByRole('dialog', { name: 'Your daily home' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: /Find a next step/ }));
     expect(screen.getByRole('dialog', { name: 'Keep subjects organised' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'My subjects' })).toBeTruthy();
   });
